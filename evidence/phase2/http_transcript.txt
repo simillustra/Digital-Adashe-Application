@@ -1,0 +1,270 @@
+# Phase 2 HTTP evidence — 2026-12-02T21:28Z — http://127.0.0.1:8097
+
+## 1. Register (KycStatus in body must be ignored) — expect 201, got 201  [PASS]
+POST /api/v1/auth/register
+Request:  {"FullName":"Evidence Member","Phone":"+2348099737810","Email":"evidence+92bcc4@example.com","GovIdType":"NIN","GovIdNumber":"43808311510","Password":"SecurePass1!…[redacted, 12 chars]","PasswordConfirmation":"SecurePass1!…[redacted, 12 chars]","KycStatus":"VERIFIED"}
+X-Request-Id: 6b108d89-0000-4000-8000-ed2425dd7526
+Cache-Control: no-store
+Response: {
+    "data": {
+        "PersonalIdentity": {
+            "Uuid": "589e042a-ee97-11f1-81e5-02fc00000001",
+            "FullName": "Evidence Member",
+            "Phone": "+2348099737810",
+            "KycStatus": "PENDING",
+            "AccountStatus": "ACTIVE"
+        },
+        "AccessToken": "eyJ0eXAiOiJK…[redacted, 428 chars]",
+        "RefreshToken": "2q8sH9WGX4_8…[redacted, 43 chars]",
+        "ExpiresIn": 900
+    }
+}
+
+## 2. Duplicate phone — expect 409, got 409  [PASS]
+POST /api/v1/auth/register
+Request:  {"GovIdNumber":"43618573946","FullName":"Evidence Member","Phone":"+2348099737810","Email":"evidence+92bcc4@example.com","GovIdType":"NIN","Password":"SecurePass1!…[redacted, 12 chars]","PasswordConfirmation":"SecurePass1!…[redacted, 12 chars]","KycStatus":"VERIFIED"}
+X-Request-Id: 6b108d89-0000-4000-8000-2ff236ab2d9a
+Cache-Control: no-store
+Response: {
+    "error": {
+        "code": "CONFLICT",
+        "message": "A Personal Identity with these details already exists.",
+        "details": {
+            "Phone": [
+                "The phone has already been taken."
+            ],
+            "Email": [
+                "The email has already been taken."
+            ]
+        }
+    }
+}
+
+## 3. Validation error — expect 422, got 422  [PASS]
+POST /api/v1/auth/register
+Request:  {"FullName":"A","Phone":"0801"}
+X-Request-Id: 6b108d89-0000-4000-8000-7cb66d5db7b6
+Cache-Control: no-store
+Response: {
+    "error": {
+        "code": "VALIDATION_ERROR",
+        "message": "The given data was invalid.",
+        "details": {
+            "FullName": [
+                "The FullName must be 2–150 characters without control characters or < >."
+            ],
+            "Phone": [
+                "The Phone must be in international format, e.g. +2348012345678."
+            ],
+            "GovIdType": [
+                "The GovIdType field is required."
+            ],
+            "GovIdNumber": [
+                "The GovIdNumber field is required."
+            ],
+            "Password": [
+                "The Password field is required."
+            ]
+        }
+    }
+}
+
+## 4. Me — expect 200, got 200  [PASS]
+GET /api/v1/auth/me  (Authorization: Bearer …)
+X-Request-Id: 6b108d89-0000-4000-8000-27267912273f
+Cache-Control: no-store
+Response: {
+    "data": {
+        "Uuid": "589e042a-ee97-11f1-81e5-02fc00000001",
+        "FullName": "Evidence Member",
+        "Phone": "+2348099737810",
+        "Email": "evidence+92bcc4@example.com",
+        "KycStatus": "PENDING",
+        "AccountStatus": "ACTIVE",
+        "WalletBalance": 0,
+        "TotalContributed": 0,
+        "TotalPayoutReceived": 0,
+        "BoardContributionCount": 0
+    }
+}
+
+## 5. Login — wrong password — expect 401, got 401  [PASS]
+POST /api/v1/auth/login
+Request:  {"Phone":"+2348099737810","Password":"WrongPass1!…[redacted, 11 chars]"}
+X-Request-Id: 6b108d89-0000-4000-8000-e6212986f11e
+Cache-Control: no-store
+WWW-Authenticate: Bearer
+Response: {
+    "error": {
+        "code": "UNAUTHENTICATED",
+        "message": "Invalid credentials.",
+        "details": []
+    }
+}
+
+## 6. Login — OK — expect 200, got 200  [PASS]
+POST /api/v1/auth/login
+Request:  {"Phone":"+2348099737810","Password":"SecurePass1!…[redacted, 12 chars]"}
+X-Request-Id: 6b108d8a-0000-4000-8000-be6d433cf84a
+Cache-Control: no-store
+Response: {
+    "data": {
+        "AccessToken": "eyJ0eXAiOiJK…[redacted, 428 chars]",
+        "RefreshToken": "nI_sBtHeVUqx…[redacted, 43 chars]",
+        "ExpiresIn": 900,
+        "PersonalIdentity": {
+            "Uuid": "589e042a-ee97-11f1-81e5-02fc00000001",
+            "FullName": "Evidence Member",
+            "KycStatus": "PENDING"
+        }
+    }
+}
+
+## 7. Refresh — rotation — expect 200, got 200  [PASS]
+POST /api/v1/auth/refresh
+Request:  {"RefreshToken":"2q8sH9WGX4_8…[redacted, 43 chars]"}
+X-Request-Id: 6b108d8a-0000-4000-8000-47d70967c7aa
+Cache-Control: no-store
+Response: {
+    "data": {
+        "AccessToken": "eyJ0eXAiOiJK…[redacted, 428 chars]",
+        "RefreshToken": "3iriX1iAwbZ_…[redacted, 43 chars]",
+        "ExpiresIn": 900
+    }
+}
+
+## 8. Refresh — replay of the spent token (session revoked) — expect 401, got 401  [PASS]
+POST /api/v1/auth/refresh
+Request:  {"RefreshToken":"2q8sH9WGX4_8…[redacted, 43 chars]"}
+X-Request-Id: 6b108d8a-0000-4000-8000-da5b873cee9d
+Cache-Control: no-store
+WWW-Authenticate: Bearer
+Response: {
+    "error": {
+        "code": "UNAUTHENTICATED",
+        "message": "Refresh token reuse detected; session revoked.",
+        "details": []
+    }
+}
+
+## 9. Me with the rotated access token after reuse detection — expect 401, got 401  [PASS]
+GET /api/v1/auth/me  (Authorization: Bearer …)
+X-Request-Id: 6b108d8a-0000-4000-8000-08e416996c41
+Cache-Control: no-store
+WWW-Authenticate: Bearer
+Response: {
+    "error": {
+        "code": "UNAUTHENTICATED",
+        "message": "Session is no longer valid.",
+        "details": []
+    }
+}
+
+## 10. Login again — expect 200, got 200  [PASS]
+POST /api/v1/auth/login
+Request:  {"Phone":"+2348099737810","Password":"SecurePass1!…[redacted, 12 chars]"}
+X-Request-Id: 6b108d8a-0000-4000-8000-b04086d55fbc
+Cache-Control: no-store
+Response: {
+    "data": {
+        "AccessToken": "eyJ0eXAiOiJK…[redacted, 428 chars]",
+        "RefreshToken": "vciXEHWGrW6y…[redacted, 43 chars]",
+        "ExpiresIn": 900,
+        "PersonalIdentity": {
+            "Uuid": "589e042a-ee97-11f1-81e5-02fc00000001",
+            "FullName": "Evidence Member",
+            "KycStatus": "PENDING"
+        }
+    }
+}
+
+## 11. Logout — expect 204, got 204  [PASS]
+POST /api/v1/auth/logout  (Authorization: Bearer …)
+X-Request-Id: 6b108d8a-0000-4000-8000-be36580a340a
+Cache-Control: no-store
+Response: (empty body)
+
+## 12. Me after logout — expect 401, got 401  [PASS]
+GET /api/v1/auth/me  (Authorization: Bearer …)
+X-Request-Id: 6b108d8a-0000-4000-8000-17898d0771ac
+Cache-Control: no-store
+WWW-Authenticate: Bearer
+Response: {
+    "error": {
+        "code": "UNAUTHENTICATED",
+        "message": "Session is no longer valid.",
+        "details": []
+    }
+}
+
+## 13. Forgot password — existing account — expect 200, got 200  [PASS]
+POST /api/v1/auth/password/forgot
+Request:  {"Phone":"+2348099737810"}
+X-Request-Id: 6b108d8a-0000-4000-8000-6c185ecc9747
+Cache-Control: no-store
+Response: {
+    "data": {
+        "Message": "If the account exists, a reset link has been sent."
+    }
+}
+
+## 14. Forgot password — unknown account (identical body) — expect 200, got 200  [PASS]
+POST /api/v1/auth/password/forgot
+Request:  {"Phone":"+2348026336128"}
+X-Request-Id: 6b108d8a-0000-4000-8000-4480697c65a1
+Cache-Control: no-store
+Response: {
+    "data": {
+        "Message": "If the account exists, a reset link has been sent."
+    }
+}
+
+## 15. Reset with an invalid token — expect 422, got 422  [PASS]
+POST /api/v1/auth/password/reset
+Request:  {"Token":"xxxxxxxxxxxx…[redacted, 43 chars]","Password":"NewSecurePas…[redacted, 15 chars]","PasswordConfirmation":"NewSecurePas…[redacted, 15 chars]"}
+X-Request-Id: 6b108d8a-0000-4000-8000-6f22bde69d45
+Cache-Control: no-store
+Response: {
+    "error": {
+        "code": "VALIDATION_ERROR",
+        "message": "The given data was invalid.",
+        "details": {
+            "Token": [
+                "The reset token is invalid or has expired."
+            ]
+        }
+    }
+}
+
+## 16. Login with empty body — expect 422, got 422  [PASS]
+POST /api/v1/auth/login
+X-Request-Id: 6b108d8a-0000-4000-8000-58294f52be68
+Cache-Control: no-store
+Response: {
+    "error": {
+        "code": "VALIDATION_ERROR",
+        "message": "The given data was invalid.",
+        "details": {
+            "Phone": [
+                "The Phone field is required."
+            ],
+            "Password": [
+                "The Password field is required."
+            ]
+        }
+    }
+}
+
+## 17. Rate limit — 12 rapid logins from one IP: 401,401,401,401,401,401,429,429,429,429,429,429  [PASS]
+
+ALL STEPS PASS
+
+## 18. Reset password with the token from the captured auth.password_reset email
+POST /api/v1/auth/password/reset  Token=fbXlCwhFTa8S…[redacted]
+{"data":{"Message":"Password updated successfully."}}  → HTTP 200
+## 19. Same token again (single use)
+{"error":{"code":"VALIDATION_ERROR","message":"The given data was invalid.","details":{"Token":["The reset token is invalid or has expired."]}}}  → HTTP 422
+## 20. Login with OLD password
+  → HTTP 401
+## 21. Login with NEW password
+  → HTTP 200

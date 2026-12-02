@@ -1,0 +1,61 @@
+# Phase 1 evidence run — 2026-12-02T18:38Z — MySQL 8.0.46-0ubuntu0.24.04.5, PHP 8.3.6
+# binlog: 1	0  (1 0 = binary logging ON, trust OFF — MySQL 8 defaults)
+
+$ php bin/db.php migrate        # as migration account
+  migrating  0001_create_admin_user.sql ... done
+  migrating  0002_create_personal_identity.sql ... done
+  migrating  0003_create_board_contribution.sql ... done
+  migrating  0004_create_board_matrix.sql ... done
+  migrating  0005_create_payout_ledger.sql ... done
+  migrating  0006_create_referral_event.sql ... done
+  migrating  0007_create_reinsertion_log.sql ... done
+  migrating  0008_create_wallet_transaction.sql ... done
+  migrating  0009_create_contribution_payment.sql ... done
+  migrating  0010_create_risk_claim.sql ... done
+  migrating  0011_create_risk_fund_ledger.sql ... done
+  migrating  0012_create_benefit_item.sql ... done
+  migrating  0013_create_benefit_claim.sql ... done
+  migrating  0014_create_security_incident.sql ... done
+  migrating  0015_create_audit_log.sql ... done
+  migrating  0016_create_notification.sql ... done
+  migrating  0017_create_system_setting.sql ... done
+  migrating  0018_create_functions.sql ... done
+  migrating  0019_create_views.sql ... done
+  migrating  0020_create_procedures.sql ... done
+  migrating  0021_audit_log_append_only.sql ... done
+Applied 21 migration(s).
+
+$ php bin/db.php seed
+  seeding    0001_system_setting.sql ... done
+
+$ php bin/db.php migrate        # re-run: idempotent
+Nothing to migrate.
+
+$ php bin/db.php seed           # re-run: idempotent
+  seeding    0001_system_setting.sql ... done
+
+$ php bin/db.php status
+  applied  0001_create_admin_user.sql
+  applied  0002_create_personal_identity.sql
+  applied  0003_create_board_contribution.sql
+  applied  0004_create_board_matrix.sql
+  applied  0005_create_payout_ledger.sql
+  applied  0006_create_referral_event.sql
+  applied  0007_create_reinsertion_log.sql
+  applied  0008_create_wallet_transaction.sql
+  applied  0009_create_contribution_payment.sql
+  applied  0010_create_risk_claim.sql
+  applied  0011_create_risk_fund_ledger.sql
+  applied  0012_create_benefit_item.sql
+  applied  0013_create_benefit_claim.sql
+  applied  0014_create_security_incident.sql
+  applied  0015_create_audit_log.sql
+  applied  0016_create_notification.sql
+  applied  0017_create_system_setting.sql
+  applied  0018_create_functions.sql
+  applied  0019_create_views.sql
+  applied  0020_create_procedures.sql
+  applied  0021_audit_log_append_only.sql
+
+$ mysql -e "SELECT COUNT(*) FROM system_setting"
+12

@@ -1,0 +1,69 @@
+{
+  "name": "digital-adashe/backend",
+  "description": "Digital Adashe Cooperative — API-first PHP backend",
+  "type": "project",
+  "license": "proprietary",
+  "require": {
+    "php": "^8.2",
+    "ext-json": "*",
+    "ext-mbstring": "*",
+    "ext-pdo_mysql": "*",
+    "ext-sodium": "*",
+    "lcobucci/jwt": "^5.2",
+    "nikic/fast-route": "^1.3",
+    "nyholm/psr7": "^1.8",
+    "psr/clock": "^1.0",
+    "psr/http-factory": "^1.0",
+    "psr/http-message": "^1.1 || ^2.0",
+    "psr/http-server-handler": "^1.0",
+    "psr/http-server-middleware": "^1.0"
+  },
+  "require-dev": {
+    "phpunit/phpunit": "^11.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "Adashe\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "Adashe\\Tests\\": "tests/"
+    }
+  },
+  "scripts": {
+    "test": "phpunit",
+    "test:unit": "phpunit --testsuite Unit",
+    "serve": [
+      "Composer\\Config::disableProcessTimeout",
+      "php -S localhost:8080 -t public"
+    ],
+    "db:migrate": "php bin/db.php migrate",
+    "db:seed": "php bin/db.php seed",
+    "db:verify": "php bin/db.php verify",
+    "db:status": "php bin/db.php status",
+    "evidence:phase0": "php bin/phase0-evidence.php",
+    "test:integration": "phpunit --testsuite Integration",
+    "evidence:phase2": "php bin/phase2-evidence.php"
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true,
+  "scripts-descriptions": {
+    "test": "Run all PHPUnit suites (Integration needs a *_test database)",
+    "test:unit": "Run the Unit suite (no database needed)",
+    "serve": "Serve public/ on http://localhost:8080",
+    "db:migrate": "Apply pending database migrations",
+    "db:seed": "Apply idempotent seeds (system_setting)",
+    "db:verify": "Phase 1 verification (exit 1 on any FAIL)",
+    "db:status": "List migration status",
+    "evidence:phase0": "Collect Phase 0 Evidence Gate files into ../evidence/phase0",
+    "test:integration": "Run Integration suite (needs DB_TEST_* -> migrated *_test DB)",
+    "evidence:phase2": "Phase 2 HTTP evidence against a running `composer serve` -> ../evidence/phase2"
+  },
+  "config": {
+    "sort-packages": true,
+    "platform": {
+      "php": "8.2.0"
+    }
+  }
+}

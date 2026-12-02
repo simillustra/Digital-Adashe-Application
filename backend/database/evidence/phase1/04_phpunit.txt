@@ -1,0 +1,34 @@
+$ DB_TEST_DATABASE=digital_adashe_test phpunit --testdox tests/Integration/Database/Phase1DatabaseTest.php
+PHPUnit 9.6.17 by Sebastian Bergmann and contributors.
+
+Phase1Database (Adashe\Tests\Integration\Database\Phase1Database)
+ ✔ Payout function l 9 is exactly 375000
+ ✔ Payout function l 2 is exactly 1250
+ ✔ Payout function all levels match prd
+ ✔ Board names and min partners match prd
+ ✔ System setting seed matches prd
+ ✔ All prd tables and views exist and views are queryable
+ ✔ Duplicate phone is rejected
+ ✔ New identity defaults to kyc pending and is audited
+ ✔ Unverified identity cannot create board contribution
+ ✔ Create board contribution defaults payment and totals
+ ✔ Referral sets has referred on referrer and records event
+ ✔ L 2 without referral creates no payout
+ ✔ L 2 with referral pays 1250 as referral bonus
+ ✔ L 3 pays exactly 7500
+ ✔ Advance rejects skipping a level
+ ✔ L 9 ledger is gross 375000 fee 5000 net 370000
+ ✔ Reinsertion credits net 370000 and creates new cycle
+ ✔ Reinsertion replay is rejected
+ ✔ Reinsertion requires l 9
+ ✔ Record payout paid rejects non ready and credits ready once
+ ✔ Place in matrix fills left then right then signals spill over
+ ✔ Allocate surplus accumulates risk fund balance
+ ✔ Audit log is append only
+ ✔ Contribution amount other than 5000 is rejected
+ ✔ Reinsertion fee only allowed at l 9 and net must equal gross minus fee
+
+Time: 00:00.229, Memory: 4.00 MB
+
+OK (25 tests, 146 assertions)
+exit code: 0

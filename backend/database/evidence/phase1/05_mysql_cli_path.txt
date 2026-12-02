@@ -1,0 +1,3 @@
+$ for f in migrations/*.sql seeds/*.sql; do mysql cli_check < $f; done; mysql cli_check < verify/verify_phase1.sql
+Result column tally:
+     35 PASS

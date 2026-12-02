@@ -42,7 +42,7 @@ This kit is ready for **gated, phase-by-phase AI coding**. Do not ask an AI to b
 |------|---------|
 | `AI_PROMPTS/` | Master prompt + one file per phase (copy-paste ready) |
 | `docs/` | Place all PRD Word docs here |
-| `backend/` | PHP 8.3+ API (Phases 0–5, 9) |
+| `backend/` | PHP 8.2+ API (Phases 0–5, 9) |
 | `admin-web/` | Angular 20 admin console (Phase 6) |
 | `member-web/` | Angular 20 member web (Phase 7) |
 | `mobile/` | Ionic 8 + Capacitor (Phase 8) |

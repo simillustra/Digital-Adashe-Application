@@ -1,0 +1,133 @@
+# Phase 2 PHPUnit run — 2026-12-02T21:29:27Z — PHP 8.3.6, MySQL 8.0.46-0ubuntu0.24.04.5, PHPUnit 9.6 (sandbox; project pins ^11)
+$ phpunit --testdox tests   (DB_TEST_DATABASE=digital_adashe_test, freshly migrated 0001–0026)
+PHPUnit 9.6.17 by Sebastian Bergmann and contributors.
+
+Phase1Database (Adashe\Tests\Integration\Database\Phase1Database)
+ ✔ Payout function l 9 is exactly 375000
+ ✔ Payout function l 2 is exactly 1250
+ ✔ Payout function all levels match prd
+ ✔ Board names and min partners match prd
+ ✔ System setting seed matches prd
+ ✔ All prd tables and views exist and views are queryable
+ ✔ Duplicate phone is rejected
+ ✔ New identity defaults to kyc pending and is audited
+ ✔ Unverified identity cannot create board contribution
+ ✔ Create board contribution defaults payment and totals
+ ✔ Referral sets has referred on referrer and records event
+ ✔ L 2 without referral creates no payout
+ ✔ L 2 with referral pays 1250 as referral bonus
+ ✔ L 3 pays exactly 7500
+ ✔ Advance rejects skipping a level
+ ✔ L 9 ledger is gross 375000 fee 5000 net 370000
+ ✔ Reinsertion credits net 370000 and creates new cycle
+ ✔ Reinsertion replay is rejected
+ ✔ Reinsertion requires l 9
+ ✔ Record payout paid rejects non ready and credits ready once
+ ✔ Place in matrix fills left then right then signals spill over
+ ✔ Allocate surplus accumulates risk fund balance
+ ✔ Audit log is append only
+ ✔ Contribution amount other than 5000 is rejected
+ ✔ Reinsertion fee only allowed at l 9 and net must equal gross minus fee
+
+Auth Api (Adashe\Tests\Integration\Http\AuthApi)
+ ✔ Register creates pending identity and returns tokens
+ ✔ Register response never contains secrets
+ ✔ Register ignores kyc and status fields in body
+ ✔ Register rejects markup in names
+ ✔ Welcome email is queued sent and logged
+ ✔ Failed mail is recorded and does not break registration
+ ✔ Register without email sends no welcome
+ ✔ Duplicate phone returns 409
+ ✔ Duplicate phone is detected after normalisation
+ ✔ Duplicate gov id number returns 409
+ ✔ Register validation errors return 422 per field
+ ✔ Password confirmation must match
+ ✔ Malformed json returns 400
+ ✔ Login succeeds
+ ✔ Login fails with wrong password and unknown phone identically
+ ✔ Suspended account gets 403 only with correct password
+ ✔ Refresh rotates tokens
+ ✔ Reused refresh token revokes the whole session
+ ✔ Refresh token expires after 30 days
+ ✔ Unknown refresh token is 401
+ ✔ Me returns identity summary
+ ✔ Me requires a valid bearer token
+ ✔ Access token expires after 15 minutes
+ ✔ Logout revokes refresh and access tokens
+ ✔ Logout only ends the current session
+ ✔ Forgot and reset password flow
+ ✔ Forgot for unknown phone looks identical and sends nothing
+ ✔ Reset token expires after 60 minutes
+ ✔ New forgot request invalidates the previous token
+ ✔ Login is rate limited to 10 per minute per ip
+ ✔ Login is also rate limited per phone across ips
+ ✔ Register and forgot are rate limited
+ ✔ Responses carry request id and security headers
+ ✔ Unknown route and wrong method
+ ✔ Open api fragment documents exactly the registered routes
+ ✔ No member route can change kyc status
+
+Auth Validator (Adashe\Tests\Unit\Auth\AuthValidator)
+ ✔ Normalises input
+ ✔ Phone must be international format
+ ✔ Gov id type follows schema prd
+ ✔ Password length bounds
+ ✔ Non string values are rejected not coerced
+ ✔ Login refresh forgot reset require their fields
+
+Foundation Smoke (Adashe\Tests\Unit\FoundationSmoke)
+ ✔ Php version is at least 83
+ ✔ Required extensions are loaded
+ ✔ Monorepo folders exist
+ ✔ Backend source layers exist
+ ✔ Test suite folders exist
+ ✔ Composer requires php 83
+ ✔ Env example declares required keys
+ ✔ Env example holds no real secrets
+ ✔ Gitignore protects secrets and dependencies
+
+Rate Limiter And Config (Adashe\Tests\Unit\Infrastructure\RateLimiterAndConfig)
+ ✔ Fixed window allows limit then blocks until next window
+ ✔ Config refuses short jwt secret
+ ✔ Config refuses placeholder secret in production
+ ✔ Missing required value throws and optional allows empty
+
+Notification Service (Adashe\Tests\Unit\Notifications\NotificationService)
+ ✔ Routes to the matching enabled adapter only
+ ✔ Disabled or missing adapter fails gracefully
+ ✔ Adapter hard failure becomes a failed result
+ ✔ Send many fans out
+
+Php Mail Adapter (Adashe\Tests\Unit\Notifications\PhpMailAdapter)
+ ✔ Channel is email
+ ✔ Sends inline html with prd headers
+ ✔ Mail failure is reported not thrown
+ ✔ Blocks recipient header injection
+ ✔ Strips newlines from subject
+
+Template Contract (Adashe\Tests\Unit\Notifications\TemplateContract)
+ ✔ Every template renders a complete inline html document
+ ✔ Every template escapes user data
+ ✔ Reset url cannot break out of the href attribute
+ ✔ Rejects unknown and traversal keys
+ ✔ Missing data fails loudly
+
+Jwt Service (Adashe\Tests\Unit\Security\JwtService)
+ ✔ Issues hs 256 token with expected claims
+ ✔ Parses valid token
+ ✔ Rejects expired token
+ ✔ Rejects token from the future
+ ✔ Rejects wrong key issuer audience
+ ✔ Rejects alg none and tampering
+ ✔ Refuses short secret
+
+Password Hasher (Adashe\Tests\Unit\Security\PasswordHasher)
+ ✔ Uses argon 2id
+ ✔ Salts every hash
+ ✔ Flags rehash when cost changes or algorithm is weaker
+ ✔ Default cost is at least owasp minimum
+
+Time: 00:01.077, Memory: 8.00 MB
+
+OK (105 tests, 532 assertions)
+exit code: 0

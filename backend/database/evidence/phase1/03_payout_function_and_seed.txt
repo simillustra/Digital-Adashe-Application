@@ -1,0 +1,22 @@
+$ mysql -u root digital_adashe -e "SELECT fn_GetPayoutAmount(...)"
++-----------+-------------+-----------+
+| L9_Gross  | L2_Referral | L9_Net    |
++-----------+-------------+-----------+
+| 375000.00 |     1250.00 | 370000.00 |
++-----------+-------------+-----------+
++----------------------+--------------+
+| SettingKey           | SettingValue |
++----------------------+--------------+
+| CONTRIBUTION_AMOUNT  | 5000.00      |
+| REINSERTION_FEE      | 5000.00      |
+| REFERRAL_BONUS_L2    | 1250.00      |
+| PAYOUT_L3            | 7500.00      |
+| PAYOUT_L4            | 5000.00      |
+| PAYOUT_L5            | 15000.00     |
+| PAYOUT_L6            | 12500.00     |
+| PAYOUT_L7            | 62500.00     |
+| PAYOUT_L8            | 62500.00     |
+| PAYOUT_L9_GROSS      | 375000.00    |
+| RISK_FUND_TARGET_PCT | 10           |
+| WEEKLY_PAYOUT_DAY    | FRIDAY       |
++----------------------+--------------+

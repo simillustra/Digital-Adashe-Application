@@ -1,0 +1,9 @@
+$ (drift test) UPDATE system_setting SET SettingValue=380000.00 WHERE SettingKey=PAYOUT_L9_GROSS; php bin/db.php verify
+seed         PAYOUT_L9_GROSS                                      375000.00      380000.00      FAIL
+seed         seed values == fn_GetPayoutAmount (L2..L9)           8              7              FAIL
+35 checks, 33 passed, 2 failed  =>  PHASE 1 VERIFY: FAIL
+exit code: 1
+
+$ APP_ENV=production php bin/db.php fresh --force
+ERROR: fresh is refused when APP_ENV=production (only local/testing).
+exit code: 1

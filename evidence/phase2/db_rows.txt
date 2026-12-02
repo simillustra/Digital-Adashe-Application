@@ -1,0 +1,134 @@
+personal_identity:
+{
+    "Id": 2,
+    "Uuid": "589e042a-ee97-11f1-81e5-02fc00000001",
+    "KycStatus": "PENDING",
+    "AccountStatus": "ACTIVE",
+    "PasswordHashPrefix": "$argon2id$v=19$m=65536,t=4,p=1$"
+}
+
+notification:
+[
+    {
+        "Id": 2,
+        "Channel": "EMAIL",
+        "TemplateKey": "auth.welcome",
+        "Recipient": "evidence+92bcc4@example.com",
+        "Title": "Welcome to Digital Adashe",
+        "Body": "Welcome email for new Personal Identity.",
+        "Status": "SENT",
+        "Attempts": 1,
+        "ProviderMessageId": "<9d42ceb7-a33a-425b-9905-d68ec260fd33@digitaladashe>",
+        "ErrorMessage": null,
+        "SentAt": "2026-12-02 21:28:41.953"
+    },
+    {
+        "Id": 3,
+        "Channel": "EMAIL",
+        "TemplateKey": "auth.password_reset",
+        "Recipient": "evidence+92bcc4@example.com",
+        "Title": "Reset your Digital Adashe password",
+        "Body": "Password reset link issued.",
+        "Status": "SENT",
+        "Attempts": 1,
+        "ProviderMessageId": "<063acbdd-dc05-463d-acc1-b975ad45a0ae@digitaladashe>",
+        "ErrorMessage": null,
+        "SentAt": "2026-12-02 21:28:42.602"
+    }
+]
+
+audit_log:
+[
+    {
+        "Id": 4,
+        "ActorType": "SYSTEM",
+        "Action": "IDENTITY_CREATED",
+        "EntityType": "personal_identity",
+        "EntityId": 2,
+        "NewValues": null,
+        "CreatedAt": "2026-12-02 21:28:41.942"
+    },
+    {
+        "Id": 5,
+        "ActorType": "MEMBER",
+        "Action": "MEMBER_REGISTERED",
+        "EntityType": "personal_identity",
+        "EntityId": 2,
+        "NewValues": "{\"HasEmail\": true, \"GovIdType\": \"NIN\", \"KycStatus\": \"PENDING\", \"AccountStatus\": \"ACTIVE\"}",
+        "CreatedAt": "2026-12-02 21:28:41.944"
+    },
+    {
+        "Id": 6,
+        "ActorType": "MEMBER",
+        "Action": "LOGIN_FAILED",
+        "EntityType": "personal_identity",
+        "EntityId": 2,
+        "NewValues": "{\"Reason\": \"BAD_PASSWORD\"}",
+        "CreatedAt": "2026-12-02 21:28:42.169"
+    },
+    {
+        "Id": 7,
+        "ActorType": "MEMBER",
+        "Action": "LOGIN_SUCCEEDED",
+        "EntityType": "personal_identity",
+        "EntityId": 2,
+        "NewValues": null,
+        "CreatedAt": "2026-12-02 21:28:42.360"
+    },
+    {
+        "Id": 8,
+        "ActorType": "MEMBER",
+        "Action": "TOKEN_REFRESHED",
+        "EntityType": "auth_session",
+        "EntityId": 2,
+        "NewValues": null,
+        "CreatedAt": "2026-12-02 21:28:42.367"
+    },
+    {
+        "Id": 10,
+        "ActorType": "MEMBER",
+        "Action": "LOGIN_SUCCEEDED",
+        "EntityType": "personal_identity",
+        "EntityId": 2,
+        "NewValues": null,
+        "CreatedAt": "2026-12-02 21:28:42.579"
+    },
+    {
+        "Id": 11,
+        "ActorType": "MEMBER",
+        "Action": "LOGOUT",
+        "EntityType": "auth_session",
+        "EntityId": 4,
+        "NewValues": null,
+        "CreatedAt": "2026-12-02 21:28:42.586"
+    },
+    {
+        "Id": 12,
+        "ActorType": "MEMBER",
+        "Action": "PASSWORD_RESET_REQUESTED",
+        "EntityType": "personal_identity",
+        "EntityId": 2,
+        "NewValues": "{\"Channel\": \"email\", \"Delivered\": true}",
+        "CreatedAt": "2026-12-02 21:28:42.597"
+    }
+]
+
+auth_session:
+[
+    {
+        "Id": 2,
+        "RevokedReason": "TOKEN_REUSE",
+        "Revoked": 1
+    },
+    {
+        "Id": 3,
+        "RevokedReason": null,
+        "Revoked": 0
+    },
+    {
+        "Id": 4,
+        "RevokedReason": "LOGOUT",
+        "Revoked": 1
+    }
+]
+

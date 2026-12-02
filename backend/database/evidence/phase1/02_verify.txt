@@ -1,0 +1,41 @@
+$ php bin/db.php verify          # as restricted runtime account (no SUPER)
+Group        Check                                                Expected       Actual         Result
+------------------------------------------------------------------------------------------------------
+payout       fn_GetPayoutAmount('L9')                             375000.00      375000.00      PASS
+payout       fn_GetPayoutAmount('L2')                             1250.00        1250.00        PASS
+payout       fn_GetPayoutAmount('L3')                             7500.00        7500.00        PASS
+payout       fn_GetPayoutAmount('L4')                             5000.00        5000.00        PASS
+payout       fn_GetPayoutAmount('L5')                             15000.00       15000.00       PASS
+payout       fn_GetPayoutAmount('L6')                             12500.00       12500.00       PASS
+payout       fn_GetPayoutAmount('L7')                             62500.00       62500.00       PASS
+payout       fn_GetPayoutAmount('L8')                             62500.00       62500.00       PASS
+payout       fn_GetPayoutAmount('L1') (no payout)                 0.00           0.00           PASS
+payout       fn_GetPayoutAmount('X') (unknown)                    0.00           0.00           PASS
+payout       L9 net = fn(L9) - REINSERTION_FEE                    370000.00      370000.00      PASS
+seed         CONTRIBUTION_AMOUNT                                  5000.00        5000.00        PASS
+seed         REINSERTION_FEE                                      5000.00        5000.00        PASS
+seed         REFERRAL_BONUS_L2                                    1250.00        1250.00        PASS
+seed         PAYOUT_L3                                            7500.00        7500.00        PASS
+seed         PAYOUT_L4                                            5000.00        5000.00        PASS
+seed         PAYOUT_L5                                            15000.00       15000.00       PASS
+seed         PAYOUT_L6                                            12500.00       12500.00       PASS
+seed         PAYOUT_L7                                            62500.00       62500.00       PASS
+seed         PAYOUT_L8                                            62500.00       62500.00       PASS
+seed         PAYOUT_L9_GROSS                                      375000.00      375000.00      PASS
+seed         RISK_FUND_TARGET_PCT                                 10             10             PASS
+seed         WEEKLY_PAYOUT_DAY                                    FRIDAY         FRIDAY         PASS
+seed         seed values == fn_GetPayoutAmount (L2..L9)           8              8              PASS
+fn           fn_GetBoardName L1..L9                               Bronze-3,Bronze-2,Bronze-1,Silver-2,Silver-1,Gold-2,Gold-1,… Bronze-3,Bronze-2,Bronze-1,Silver-2,Silver-1,Gold-2,Gold-1,… PASS
+fn           fn_GetMinPartnersForLevel L1..L9                     1,4,8,16,32,64,128,256,512 1,4,8,16,32,64,128,256,512 PASS
+schema       tables present (17 PRD tables)                       17             17             PASS
+schema       all PRD tables InnoDB + utf8mb4_unicode_ci           17             17             PASS
+schema       money columns are DECIMAL(15,2) (no FLOAT/DOUBLE)    0              0              PASS
+schema       views present (7 PRD views)                          7              7              PASS
+schema       functions present (5 PRD functions)                  5              5              PASS
+schema       procedures present (7 PRD procedures)                7              7              PASS
+schema       audit_log append-only triggers                       2              2              PASS
+index        PRD §6 indexes present (18)                         18             18             PASS
+index        uq_pi_phone / uq_pi_govid / uq_bc_referral are UNIQUE 3              3              PASS
+------------------------------------------------------------------------------------------------------
+35 checks, 35 passed, 0 failed  =>  PHASE 1 VERIFY: PASS
+exit code: 0
