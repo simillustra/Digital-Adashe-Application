@@ -79,9 +79,10 @@
 ### Notes / blockers
 
 - `composer install` could not be run from the AI build sandbox: Packagist is blocked there by network policy (HTTP 403). Items "composer install succeeds" and "PHPUnit runs" therefore **need the dev-machine run**. `composer validate` passes.
-- Checked in the sandbox (PHP 8.2.6, PHPUnit 9.6): `FoundationSmokeTest` 9/9 OK, and it fails if `.env.example` gets a real password. `php -S … -t public` returns 200 JSON with no `X-Powered-By`. The evidence script flags a force-committed `.env` as FAIL.
+- Checked in the sandbox (PHP 8.3.6, PHPUnit 9.6): `FoundationSmokeTest` 9/9 OK, and it fails if `.env.example` gets a real password. `php -S … -t public` returns 200 JSON with no `X-Powered-By`. The evidence script flags a force-committed `.env` as FAIL.
 - Added in Phase 0: `public/index.php` (placeholder so "serve" is testable), `tests/Unit/FoundationSmokeTest.php`, `bin/phase0-evidence.php`, Composer scripts `test:unit` / `serve` / `evidence:phase0`, `ext-json` + `ext-mbstring` in `require`, `.gitignore` entries `**/.phpunit.result.cache` and `composer.phar`.
 - Commit `composer.lock` after the first install.
+- **PHP floor lowered to 8.2 (2026-12-02, by the developer):** Laragon runs PHP 8.2.9, so `composer.json` (`^8.2`, platform 8.2.0), the smoke test and the README now say 8.2+. The master prompt says PHP 8.3+. The code has no 8.3-only features, and the lock resolves on 8.2 (lcobucci/jwt 5.6.2, PHPUnit 11.5.58). **Reviewer:** accept 8.2 as the floor, or install PHP 8.3 in Laragon and restore `^8.3`.
 - Order: Phase 1 work was done before this Phase 0 gate closed. Pass Phase 0 first, then review Phase 1.
 
 ---
@@ -126,7 +127,7 @@
 ### Notes / blockers
 
 - Phase 1 was built before Phase 0's gate closed. Pass Phase 0 first (`composer evidence:phase0`), then review Phase 1.
-- Evidence was produced on MySQL 8.0.46 / PHP 8.2.6 with PHPUnit 9.6 (Packagist was unreachable from the build sandbox). The tests are PHPUnit 11-compatible. Re-run with `composer test` locally.
+- Evidence was produced on MySQL 8.0.46 / PHP 8.3.6 with PHPUnit 9.6 (Packagist was unreachable from the build sandbox). The tests are PHPUnit 11-compatible. Re-run with `composer test` locally.
 - Migrations need an account with SUPER (Laragon `root`) because binary logging is on (functions/triggers → error 1419). The runtime app account does not.
 - PRD deviations are additive only (CHECKs, guards, audit rows, null-safe views). No amounts or rules changed. See `backend/database/PHASE1_NOTES.md` §1.
 - **Open questions for later phases** (PHASE1_NOTES §3). The most important is **Q1 (Phase 4): possible L9 double credit.** `sp_ProcessReinsertion` credits the 370000 net directly, while the L9 `payout_ledger` row stays `CALCULATED` and could later be marked paid as well. The PRD needs to decide before Phase 4.
@@ -186,6 +187,11 @@
   - Q6: forgot-password needs an email on file.
   - Q7: local `080…` phone numbers are rejected.
   - Q9: the per-IP limit can block users behind Nigerian mobile CGNAT.
+- **First local run (2026-12-02, PHP 8.2.9 / PHPUnit 11.5.58): 25 errors + 27 failures. Two causes, both fixed:**
+  1. **`digital_adashe_test` was never migrated** (errors 1305/1146, then 500s on every auth test). The suite now provisions its own test DB (`tests/Support/TestDatabase.php`): it creates the `*_test` DB if missing and runs `bin/db.php fresh --force` once per run. It refuses non-`_test` names, and if MySQL is down or SUPER is missing it gives one clear message.
+  2. **Real bug:** `TemplateRenderer` let a missing data key render as blank (PHPUnit 11 does not turn warnings into exceptions; 9.6 did). An email could have gone out as "Dear ,". It now turns any warning or notice during rendering into a `NotificationException`. `phpunit.xml` now sets `failOnWarning`, `failOnNotice` and `failOnRisky`.
+
+  Both causes were reproduced in the sandbox (empty test DB, PHPUnit-11-style warning handling) and fixed: 105/105 OK. The old renderer reproduces the exact failure and the same 2 warnings.
 - **Mail on Laragon:** `mail()` needs Laragon's mail sender configured. Otherwise rows are `FAILED` and the API is unaffected.
 
 ---
@@ -512,6 +518,7 @@ _…_
 
 | Date | Phase | What was done | Result |
 |------|------:|---------------|--------|
+| 2026-12-02 | 2 | Fix after first local run: self-provisioning test DB, TemplateRenderer fails on missing data, phpunit.xml fails on warnings/notices | Sandbox 105/105 OK (empty + missing test DB) — re-run `composer test` locally |
 | 2026-12-02 | 2 | Auth API (7 endpoints), JWT + rotating refresh, Argon2id, rate limits, NotificationService + PhpMailAdapter + 2 templates, migrations 0022–0026, OpenAPI fragment, 80 new tests | PHPUnit 105/105 OK · HTTP evidence 21/21 PASS (sandbox) — awaiting human gate |
 | 2026-12-02 | 0 | Unit smoke tests, placeholder `public/index.php`, evidence script, README install/test/serve, `.gitignore`/composer tweaks | Smoke 9/9 OK (sandbox) · `composer install` pending on dev machine |
 | 2026-12-02 | 1 | Schema (21 migrations), seed, `bin/db.php`, verify script, 25 DB tests, docs, evidence | Verify 35/35 PASS · PHPUnit 25/25 OK — awaiting human gate |

@@ -10,10 +10,8 @@ use PHPUnit\Framework\TestCase;
 /**
  * Phase 1 — database integration tests.
  *
- * Runs against a DEDICATED test database that has been migrated + seeded:
- *
- *   DB_DATABASE=digital_adashe_test php bin/db.php fresh --force   (as migration user)
- *   DB_TEST_DATABASE=digital_adashe_test DB_TEST_USERNAME=... DB_TEST_PASSWORD=... composer test
+ * Runs against a DEDICATED *_test database, which TestDatabase creates,
+ * migrates and seeds automatically before the first DB test of a run.
  *
  * Guard: the database name must end in "_test" so this suite can never write
  * into a real database. These tests exercise the Phase 1 stored routines
@@ -28,13 +26,11 @@ final class Phase1DatabaseTest extends TestCase
 
     public static function setUpBeforeClass(): void
     {
-        $db = getenv('DB_TEST_DATABASE') ?: '';
-        if ($db === '') {
-            self::fail('DB_TEST_DATABASE is not set. Phase 1 DB tests require a migrated + seeded *_test database '
-                . '(see backend/database/README.md).');
-        }
-        if (!str_ends_with($db, '_test')) {
-            self::fail("Refusing to run: DB_TEST_DATABASE ($db) must end in _test.");
+        try {
+            \Adashe\Tests\Support\TestDatabase::ensureProvisioned();   // creates + migrates + seeds once per run
+            $db = \Adashe\Tests\Support\TestDatabase::name();
+        } catch (\Throwable $e) {
+            self::fail($e->getMessage());
         }
         self::$pdo = new PDO(
             sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',

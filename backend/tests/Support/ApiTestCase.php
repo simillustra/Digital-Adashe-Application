@@ -22,7 +22,8 @@ use Psr\Http\Message\ResponseInterface;
  *   - the sync queue, so notification rows are final when the request returns
  *   - an in-memory rate limiter (each test starts fresh) unless a test swaps it
  *
- * Requires DB_TEST_* (see database/README.md). Fails — never skips — without it.
+ * Requires DB_TEST_* in backend/.env. The *_test DB is provisioned automatically
+ * (TestDatabase). Fails — never skips — if MySQL is unreachable.
  */
 abstract class ApiTestCase extends TestCase
 {
@@ -37,12 +38,10 @@ abstract class ApiTestCase extends TestCase
 
     public static function setUpBeforeClass(): void
     {
-        $db = getenv('DB_TEST_DATABASE') ?: '';
-        if ($db === '') {
-            self::fail('DB_TEST_DATABASE is not set. Integration tests need a migrated *_test database (backend/database/README.md).');
-        }
-        if (!str_ends_with($db, '_test')) {
-            self::fail("Refusing to run: DB_TEST_DATABASE ($db) must end in _test.");
+        try {
+            TestDatabase::ensureProvisioned();   // creates + migrates + seeds the *_test DB once per run
+        } catch (\Throwable $e) {
+            self::fail($e->getMessage());
         }
         self::$pdo ??= ConnectionFactory::create(self::config(), 'DB_TEST_');
     }

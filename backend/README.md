@@ -24,8 +24,16 @@ Commit the generated `composer.lock` (this is an application, so installs must b
 
 ```bash
 composer test:unit          # Unit suite — no database (smoke, JWT, Argon2id, validation, mail adapter, templates)
-composer test:integration   # Integration — needs DB_TEST_* → a migrated *_test DB (see database/README.md)
+composer test:integration   # Integration — needs MySQL running + DB_TEST_* in .env
 composer test               # everything
+```
+
+The integration suite **builds its own test database**: before the first DB test it creates
+`DB_TEST_DATABASE` (must end in `_test`) if missing and runs `bin/db.php fresh --force` on it,
+so the schema always matches `database/migrations`. `DB_TEST_USERNAME` needs CREATE + SUPER
+(Laragon `root`). `DB_TEST_SKIP_PROVISION=1` uses the database as-is.
+
+```
 ```
 
 ## Serve

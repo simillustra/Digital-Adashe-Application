@@ -73,23 +73,19 @@ Without PHP: `mysql -u root digital_adashe < database/verify/verify_phase1.sql`
 
 ## 5. Run the database tests
 
+Set `DB_TEST_*` in `backend/.env` (Laragon: `DB_TEST_USERNAME=root`, empty password), start MySQL, then:
+
 ```bash
-# (re)build the test DB as the migration account
-DB_DATABASE=digital_adashe_test APP_ENV=testing php bin/db.php fresh --force
-
-# run the suite (any account with DML + EXECUTE on the test DB)
-DB_TEST_DATABASE=digital_adashe_test DB_TEST_USERNAME=root DB_TEST_PASSWORD= composer test
+composer test               # or: composer test:integration
 ```
 
-PowerShell:
+Nothing else to prepare: before the first DB test, the suite (`tests/Support/TestDatabase.php`)
+creates `DB_TEST_DATABASE` if it does not exist and rebuilds it with `bin/db.php fresh --force`
+(all migrations + seeds), once per run. Safety: it refuses any name that does not end in `_test`.
+`DB_TEST_SKIP_PROVISION=1` skips the rebuild.
 
-```powershell
-$env:DB_DATABASE="digital_adashe_test"; $env:APP_ENV="testing"; php bin/db.php fresh --force
-$env:DB_TEST_DATABASE="digital_adashe_test"; $env:DB_TEST_USERNAME="root"; $env:DB_TEST_PASSWORD=""; composer test
-```
-
-The suite refuses to run unless the DB name ends in `_test`. If `DB_TEST_DATABASE`
-is missing it **fails** (it does not skip).
+If provisioning fails you get one clear message (MySQL unreachable, or the account lacks SUPER for
+functions/triggers) instead of a wall of "table not found" errors.
 
 ## `fresh` (local only)
 

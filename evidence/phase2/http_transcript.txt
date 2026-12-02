@@ -1,29 +1,29 @@
-# Phase 2 HTTP evidence — 2026-12-02T21:28Z — http://127.0.0.1:8097
+# Phase 2 HTTP evidence — 2026-12-02T22:46Z — http://localhost:8080
 
 ## 1. Register (KycStatus in body must be ignored) — expect 201, got 201  [PASS]
 POST /api/v1/auth/register
-Request:  {"FullName":"Evidence Member","Phone":"+2348099737810","Email":"evidence+92bcc4@example.com","GovIdType":"NIN","GovIdNumber":"43808311510","Password":"SecurePass1!…[redacted, 12 chars]","PasswordConfirmation":"SecurePass1!…[redacted, 12 chars]","KycStatus":"VERIFIED"}
-X-Request-Id: 6b108d89-0000-4000-8000-ed2425dd7526
+Request:  {"FullName":"Evidence Member","Phone":"+2348069493124","Email":"evidence+ba5f92@example.com","GovIdType":"NIN","GovIdNumber":"23992321237","Password":"SecurePass1!…[redacted, 12 chars]","PasswordConfirmation":"SecurePass1!…[redacted, 12 chars]","KycStatus":"VERIFIED"}
+X-Request-Id: 6b109fd1-0000-4000-8000-57d64d06d6e0
 Cache-Control: no-store
 Response: {
     "data": {
         "PersonalIdentity": {
-            "Uuid": "589e042a-ee97-11f1-81e5-02fc00000001",
+            "Uuid": "3e62f7c6-eea2-11f1-8f4c-80ce621b1670",
             "FullName": "Evidence Member",
-            "Phone": "+2348099737810",
+            "Phone": "+2348069493124",
             "KycStatus": "PENDING",
             "AccountStatus": "ACTIVE"
         },
         "AccessToken": "eyJ0eXAiOiJK…[redacted, 428 chars]",
-        "RefreshToken": "2q8sH9WGX4_8…[redacted, 43 chars]",
+        "RefreshToken": "8XbZgtisiXIB…[redacted, 43 chars]",
         "ExpiresIn": 900
     }
 }
 
 ## 2. Duplicate phone — expect 409, got 409  [PASS]
 POST /api/v1/auth/register
-Request:  {"GovIdNumber":"43618573946","FullName":"Evidence Member","Phone":"+2348099737810","Email":"evidence+92bcc4@example.com","GovIdType":"NIN","Password":"SecurePass1!…[redacted, 12 chars]","PasswordConfirmation":"SecurePass1!…[redacted, 12 chars]","KycStatus":"VERIFIED"}
-X-Request-Id: 6b108d89-0000-4000-8000-2ff236ab2d9a
+Request:  {"GovIdNumber":"52894334121","FullName":"Evidence Member","Phone":"+2348069493124","Email":"evidence+ba5f92@example.com","GovIdType":"NIN","Password":"SecurePass1!…[redacted, 12 chars]","PasswordConfirmation":"SecurePass1!…[redacted, 12 chars]","KycStatus":"VERIFIED"}
+X-Request-Id: 6b109fd4-0000-4000-8000-a7049b13222c
 Cache-Control: no-store
 Response: {
     "error": {
@@ -43,7 +43,7 @@ Response: {
 ## 3. Validation error — expect 422, got 422  [PASS]
 POST /api/v1/auth/register
 Request:  {"FullName":"A","Phone":"0801"}
-X-Request-Id: 6b108d89-0000-4000-8000-7cb66d5db7b6
+X-Request-Id: 6b109fd4-0000-4000-8000-141c83c3ce94
 Cache-Control: no-store
 Response: {
     "error": {
@@ -71,14 +71,14 @@ Response: {
 
 ## 4. Me — expect 200, got 200  [PASS]
 GET /api/v1/auth/me  (Authorization: Bearer …)
-X-Request-Id: 6b108d89-0000-4000-8000-27267912273f
+X-Request-Id: 6b109fd4-0000-4000-8000-00ed52e91e06
 Cache-Control: no-store
 Response: {
     "data": {
-        "Uuid": "589e042a-ee97-11f1-81e5-02fc00000001",
+        "Uuid": "3e62f7c6-eea2-11f1-8f4c-80ce621b1670",
         "FullName": "Evidence Member",
-        "Phone": "+2348099737810",
-        "Email": "evidence+92bcc4@example.com",
+        "Phone": "+2348069493124",
+        "Email": "evidence+ba5f92@example.com",
         "KycStatus": "PENDING",
         "AccountStatus": "ACTIVE",
         "WalletBalance": 0,
@@ -90,8 +90,8 @@ Response: {
 
 ## 5. Login — wrong password — expect 401, got 401  [PASS]
 POST /api/v1/auth/login
-Request:  {"Phone":"+2348099737810","Password":"WrongPass1!…[redacted, 11 chars]"}
-X-Request-Id: 6b108d89-0000-4000-8000-e6212986f11e
+Request:  {"Phone":"+2348069493124","Password":"WrongPass1!…[redacted, 11 chars]"}
+X-Request-Id: 6b109fd4-0000-4000-8000-f24a5ebd6996
 Cache-Control: no-store
 WWW-Authenticate: Bearer
 Response: {
@@ -104,16 +104,16 @@ Response: {
 
 ## 6. Login — OK — expect 200, got 200  [PASS]
 POST /api/v1/auth/login
-Request:  {"Phone":"+2348099737810","Password":"SecurePass1!…[redacted, 12 chars]"}
-X-Request-Id: 6b108d8a-0000-4000-8000-be6d433cf84a
+Request:  {"Phone":"+2348069493124","Password":"SecurePass1!…[redacted, 12 chars]"}
+X-Request-Id: 6b109fd5-0000-4000-8000-f12ec2f5fe79
 Cache-Control: no-store
 Response: {
     "data": {
         "AccessToken": "eyJ0eXAiOiJK…[redacted, 428 chars]",
-        "RefreshToken": "nI_sBtHeVUqx…[redacted, 43 chars]",
+        "RefreshToken": "rBEIWsGcwHCE…[redacted, 43 chars]",
         "ExpiresIn": 900,
         "PersonalIdentity": {
-            "Uuid": "589e042a-ee97-11f1-81e5-02fc00000001",
+            "Uuid": "3e62f7c6-eea2-11f1-8f4c-80ce621b1670",
             "FullName": "Evidence Member",
             "KycStatus": "PENDING"
         }
@@ -122,21 +122,21 @@ Response: {
 
 ## 7. Refresh — rotation — expect 200, got 200  [PASS]
 POST /api/v1/auth/refresh
-Request:  {"RefreshToken":"2q8sH9WGX4_8…[redacted, 43 chars]"}
-X-Request-Id: 6b108d8a-0000-4000-8000-47d70967c7aa
+Request:  {"RefreshToken":"8XbZgtisiXIB…[redacted, 43 chars]"}
+X-Request-Id: 6b109fd6-0000-4000-8000-d0575cf8e76c
 Cache-Control: no-store
 Response: {
     "data": {
         "AccessToken": "eyJ0eXAiOiJK…[redacted, 428 chars]",
-        "RefreshToken": "3iriX1iAwbZ_…[redacted, 43 chars]",
+        "RefreshToken": "B9zqmhQSCr2e…[redacted, 43 chars]",
         "ExpiresIn": 900
     }
 }
 
 ## 8. Refresh — replay of the spent token (session revoked) — expect 401, got 401  [PASS]
 POST /api/v1/auth/refresh
-Request:  {"RefreshToken":"2q8sH9WGX4_8…[redacted, 43 chars]"}
-X-Request-Id: 6b108d8a-0000-4000-8000-da5b873cee9d
+Request:  {"RefreshToken":"8XbZgtisiXIB…[redacted, 43 chars]"}
+X-Request-Id: 6b109fd7-0000-4000-8000-6f2be2ecfed7
 Cache-Control: no-store
 WWW-Authenticate: Bearer
 Response: {
@@ -149,7 +149,7 @@ Response: {
 
 ## 9. Me with the rotated access token after reuse detection — expect 401, got 401  [PASS]
 GET /api/v1/auth/me  (Authorization: Bearer …)
-X-Request-Id: 6b108d8a-0000-4000-8000-08e416996c41
+X-Request-Id: 6b109fd7-0000-4000-8000-203b69dbfa6e
 Cache-Control: no-store
 WWW-Authenticate: Bearer
 Response: {
@@ -162,16 +162,16 @@ Response: {
 
 ## 10. Login again — expect 200, got 200  [PASS]
 POST /api/v1/auth/login
-Request:  {"Phone":"+2348099737810","Password":"SecurePass1!…[redacted, 12 chars]"}
-X-Request-Id: 6b108d8a-0000-4000-8000-b04086d55fbc
+Request:  {"Phone":"+2348069493124","Password":"SecurePass1!…[redacted, 12 chars]"}
+X-Request-Id: 6b109fd7-0000-4000-8000-7ca782e35715
 Cache-Control: no-store
 Response: {
     "data": {
         "AccessToken": "eyJ0eXAiOiJK…[redacted, 428 chars]",
-        "RefreshToken": "vciXEHWGrW6y…[redacted, 43 chars]",
+        "RefreshToken": "nRXN_00aJ9Bw…[redacted, 43 chars]",
         "ExpiresIn": 900,
         "PersonalIdentity": {
-            "Uuid": "589e042a-ee97-11f1-81e5-02fc00000001",
+            "Uuid": "3e62f7c6-eea2-11f1-8f4c-80ce621b1670",
             "FullName": "Evidence Member",
             "KycStatus": "PENDING"
         }
@@ -180,13 +180,13 @@ Response: {
 
 ## 11. Logout — expect 204, got 204  [PASS]
 POST /api/v1/auth/logout  (Authorization: Bearer …)
-X-Request-Id: 6b108d8a-0000-4000-8000-be36580a340a
+X-Request-Id: 6b109fd8-0000-4000-8000-7669354968d7
 Cache-Control: no-store
 Response: (empty body)
 
 ## 12. Me after logout — expect 401, got 401  [PASS]
 GET /api/v1/auth/me  (Authorization: Bearer …)
-X-Request-Id: 6b108d8a-0000-4000-8000-17898d0771ac
+X-Request-Id: 6b109fd8-0000-4000-8000-381bd6399a18
 Cache-Control: no-store
 WWW-Authenticate: Bearer
 Response: {
@@ -199,8 +199,8 @@ Response: {
 
 ## 13. Forgot password — existing account — expect 200, got 200  [PASS]
 POST /api/v1/auth/password/forgot
-Request:  {"Phone":"+2348099737810"}
-X-Request-Id: 6b108d8a-0000-4000-8000-6c185ecc9747
+Request:  {"Phone":"+2348069493124"}
+X-Request-Id: 6b109fd8-0000-4000-8000-708c928496b6
 Cache-Control: no-store
 Response: {
     "data": {
@@ -210,8 +210,8 @@ Response: {
 
 ## 14. Forgot password — unknown account (identical body) — expect 200, got 200  [PASS]
 POST /api/v1/auth/password/forgot
-Request:  {"Phone":"+2348026336128"}
-X-Request-Id: 6b108d8a-0000-4000-8000-4480697c65a1
+Request:  {"Phone":"+2348065053220"}
+X-Request-Id: 6b109fd9-0000-4000-8000-b9b278721ac0
 Cache-Control: no-store
 Response: {
     "data": {
@@ -222,7 +222,7 @@ Response: {
 ## 15. Reset with an invalid token — expect 422, got 422  [PASS]
 POST /api/v1/auth/password/reset
 Request:  {"Token":"xxxxxxxxxxxx…[redacted, 43 chars]","Password":"NewSecurePas…[redacted, 15 chars]","PasswordConfirmation":"NewSecurePas…[redacted, 15 chars]"}
-X-Request-Id: 6b108d8a-0000-4000-8000-6f22bde69d45
+X-Request-Id: 6b109fda-0000-4000-8000-83be1db7812c
 Cache-Control: no-store
 Response: {
     "error": {
@@ -238,7 +238,7 @@ Response: {
 
 ## 16. Login with empty body — expect 422, got 422  [PASS]
 POST /api/v1/auth/login
-X-Request-Id: 6b108d8a-0000-4000-8000-58294f52be68
+X-Request-Id: 6b109fda-0000-4000-8000-03b8db747797
 Cache-Control: no-store
 Response: {
     "error": {
@@ -255,16 +255,6 @@ Response: {
     }
 }
 
-## 17. Rate limit — 12 rapid logins from one IP: 401,401,401,401,401,401,429,429,429,429,429,429  [PASS]
+## 17. Rate limit — 12 rapid logins from one IP: 401,401,401,401,401,401,429,429,429,429,429,401  [PASS]
 
 ALL STEPS PASS
-
-## 18. Reset password with the token from the captured auth.password_reset email
-POST /api/v1/auth/password/reset  Token=fbXlCwhFTa8S…[redacted]
-{"data":{"Message":"Password updated successfully."}}  → HTTP 200
-## 19. Same token again (single use)
-{"error":{"code":"VALIDATION_ERROR","message":"The given data was invalid.","details":{"Token":["The reset token is invalid or has expired."]}}}  → HTTP 422
-## 20. Login with OLD password
-  → HTTP 401
-## 21. Login with NEW password
-  → HTTP 200

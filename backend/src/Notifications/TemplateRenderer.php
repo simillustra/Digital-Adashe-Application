@@ -49,6 +49,11 @@ final class TemplateRenderer
         $e = [self::class, 'escape'];
         $level = ob_get_level();
         ob_start();
+        // Any warning/notice (e.g. a missing $data key) aborts the render instead of
+        // silently sending "Dear ," — independent of php.ini or the test runner.
+        set_error_handler(static function (int $severity, string $message, string $errFile, int $errLine): bool {
+            throw new \ErrorException($message, 0, $severity, $errFile, $errLine);
+        });
         try {
             (static function (string $__file, array $data, callable $e): void {
                 require $__file;
@@ -59,6 +64,8 @@ final class TemplateRenderer
                 ob_end_clean();
             }
             throw new NotificationException("Template failed: " . basename($file) . ': ' . $t->getMessage(), 0, $t);
+        } finally {
+            restore_error_handler();
         }
     }
 }
