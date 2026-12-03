@@ -55,12 +55,13 @@ abstract class ApiTestCase extends TestCase
         $this->boot();
     }
 
-    protected function boot(?RateLimiterInterface $limiter = null): void
+    /** @param array<string,string> $configOverrides */
+    protected function boot(?RateLimiterInterface $limiter = null, string $queue = 'sync', array $configOverrides = []): void
     {
-        $this->app = new Application(self::config(), [
+        $this->app = new Application(self::config($configOverrides), [
             'pdo' => self::$pdo,
             'clock' => $this->clock,
-            'queue' => 'sync',
+            'queue' => $queue,
             'rate_limiter' => $limiter ?? new InMemoryRateLimiter($this->clock),
             'error_logger' => function (string $line): void { $this->errorLog[] = $line; },
             'mail_transport' => function (string $to, string $subject, string $html, string $headers): bool {
@@ -70,9 +71,10 @@ abstract class ApiTestCase extends TestCase
         ]);
     }
 
-    protected static function config(): Config
+    /** @param array<string,string> $overrides */
+    protected static function config(array $overrides = []): Config
     {
-        return Config::fromArray([
+        return Config::fromArray($overrides + [
             'APP_ENV' => 'testing',
             'APP_URL' => 'http://localhost:8080',
             'JWT_SECRET' => 'test-only-secret-0123456789abcdef0123456789abcdef',
@@ -116,9 +118,16 @@ abstract class ApiTestCase extends TestCase
         $raw = (string) $response->getBody();
         return [
             'status' => $response->getStatusCode(),
-            'json' => $raw === '' ? null : json_decode($raw, true, 512, JSON_THROW_ON_ERROR),
+            'json' => $raw === '' || !str_contains($response->getHeaderLine('Content-Type'), 'json') ? null
+                : json_decode($raw, true, 512, JSON_THROW_ON_ERROR),
             'response' => $response,
         ];
+    }
+
+    /** The server-side exceptions captured during this test (what a 500 hides), for assertion messages. */
+    protected function serverLog(): string
+    {
+        return $this->errorLog === [] ? '' : "\nServer log (last 5):\n" . implode("\n", array_slice($this->errorLog, -5));
     }
 
     protected static function bearer(string $token): array
@@ -152,8 +161,32 @@ abstract class ApiTestCase extends TestCase
     {
         $input = self::registration($overrides);
         $r = $this->call('POST', '/api/v1/auth/register', $input);
-        $this->assertSame(201, $r['status'], json_encode($r['json']));
+        $this->assertSame(201, $r['status'], json_encode($r['json']) . $this->serverLog());
         return ['input' => $input, 'data' => $r['json']['data']];
+    }
+
+    /**
+     * A registered member; KYC set to VERIFIED directly in the DB (the admin KYC endpoint is Phase 5).
+     * @return array{token:string,uuid:string,id:int,input:array<string,string>}
+     */
+    protected function verifiedMember(array $overrides = [], string $kyc = 'VERIFIED'): array
+    {
+        $m = $this->registerMember($overrides);
+        $uuid = $m['data']['PersonalIdentity']['Uuid'];
+        self::$pdo->prepare('UPDATE personal_identity SET KycStatus = ? WHERE Uuid = ?')->execute([$kyc, $uuid]);
+        return ['token' => $m['data']['AccessToken'], 'uuid' => $uuid, 'id' => $this->identityId($uuid), 'input' => $m['input']];
+    }
+
+    protected static function newKey(): string
+    {
+        return \Adashe\Infrastructure\Security\Random::uuid();
+    }
+
+    /** @return array{status:int,json:array<string,mixed>|null,response:\Psr\Http\Message\ResponseInterface} */
+    protected function createBc(string $token, array $body = ['PaymentMethod' => 'CASH'], ?string $key = null): array
+    {
+        return $this->call('POST', '/api/v1/board-contributions', $body,
+            self::bearer($token) + ['Idempotency-Key' => $key ?? self::newKey()]);
     }
 
     protected function scalar(string $sql, array $params = []): mixed

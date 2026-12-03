@@ -16,9 +16,9 @@
 | 0 | Foundation | `IN PROGRESS` (awaiting `composer install` evidence + gate review) | — | |
 | 1 | Database | `IN PROGRESS` (awaiting gate review) | — | |
 | 2 | Auth / Identity / KYC | `IN PROGRESS` (awaiting gate review; Phases 0–1 not yet PASSED) | — | |
-| 3 | Board Contribution + Placement | `NOT STARTED` | — | |
-| 4 | Progression / Payouts / Reinsertion | `NOT STARTED` | — | |
-| 5 | RBAC + OpenAPI freeze | `NOT STARTED` | — | |
+| 3 | Board Contribution + Placement | `IN PROGRESS` (awaiting gate review; Phases 0–2 not yet PASSED) | — | |
+| 4 | Progression / Payouts / Reinsertion | `IN PROGRESS` (T1–T5 green locally 2026-12-03, `evidence/phase4/`; awaiting gate review; Phases 0–3 not yet PASSED) | — | |
+| 5 | RBAC + OpenAPI freeze | `IN PROGRESS` (all deliverables built, 188 tests green in sandbox; awaiting local run, gate review, tag `api-v1.0`) | — | |
 | 6 | Admin Web | `NOT STARTED` | — | |
 | 7 | Member Web | `NOT STARTED` | — | |
 | 8 | Mobile (Ionic + Capacitor) | `NOT STARTED` | — | |
@@ -130,7 +130,7 @@
 - Evidence was produced on MySQL 8.0.46 / PHP 8.3.6 with PHPUnit 9.6 (Packagist was unreachable from the build sandbox). The tests are PHPUnit 11-compatible. Re-run with `composer test` locally.
 - Migrations need an account with SUPER (Laragon `root`) because binary logging is on (functions/triggers → error 1419). The runtime app account does not.
 - PRD deviations are additive only (CHECKs, guards, audit rows, null-safe views). No amounts or rules changed. See `backend/database/PHASE1_NOTES.md` §1.
-- **Open questions for later phases** (PHASE1_NOTES §3). The most important is **Q1 (Phase 4): possible L9 double credit.** `sp_ProcessReinsertion` credits the 370000 net directly, while the L9 `payout_ledger` row stays `CALCULATED` and could later be marked paid as well. The PRD needs to decide before Phase 4.
+- **Open questions for later phases** (PHASE1_NOTES §3). The most important is **Q1 (Phase 4): possible L9 double credit.** `sp_ProcessReinsertion` credits the 370000 net directly, while the L9 `payout_ledger` row stays `CALCULATED` and could later be marked paid as well. The PRD needs to decide before Phase 4. → **Resolved in Phase 4** (migration 0029, PHASE4_NOTES §3).
 
 ---
 
@@ -200,38 +200,49 @@
 
 **Goal:** Create BC, referral handling, placement, contribution payment.
 
-**Status:** `NOT STARTED`  
-**Depends on:** Phase 2 PASSED  
-**Started:** —  
+**Status:** `IN PROGRESS` — deliverables complete, awaiting human Evidence Gate review  
+**Depends on:** Phase 2 PASSED (**not yet** — see Notes)  
+**Started:** 2026-12-03  
 **Passed:** —
 
 ### Checklist
 
-- [ ] `POST /api/v1/board-contributions` (Idempotency-Key supported)
-- [ ] `GET /api/v1/board-contributions/{uuid}`
-- [ ] `GET /api/v1/board-contributions/{uuid}/status`
-- [ ] `GET /api/v1/me/board-contributions`
-- [ ] Only `KycStatus=VERIFIED` can create BC → else 403
-- [ ] `ContributionAmount` always 5000
-- [ ] Unique `ReferralCode` generated
-- [ ] Optional referrer code → `HasReferred=1`, `referral_event` row
-- [ ] Placement algorithm implemented (or `sp_PlaceInMatrix`)
-- [ ] `contribution_payment` row on create
-- [ ] `personal_identity.TotalContributed` updated
-- [ ] `audit_log` `BC_CREATED`
-- [ ] Tests: unverified blocked, create OK, referral side-effects, idempotency
+> Reviewer: `composer install`, then `composer test` (the suite builds `digital_adashe_test` itself, migrations 0001–0028).
+> Then `php bin/db.php migrate` on the dev DB, `composer serve` + `composer evidence:phase3`. Pointers in *italics*.
+
+- [ ] `POST /api/v1/board-contributions` (Idempotency-Key supported) — *`BoardContributionApiTest::testCreate…`, `testIdempotent…`; HTTP steps 2–6*
+- [ ] `GET /api/v1/board-contributions/{uuid}` — *`testShowReturnsPrdFields`, `testAnotherMembersBcIsNotFound`; steps 8, 10*
+- [ ] `GET /api/v1/board-contributions/{uuid}/status` — *`testStatusReturnsContributionAndReinsertionStatus` (incl. L9 + reinsertion); step 9*
+- [ ] `GET /api/v1/me/board-contributions` — *`testListMineIsPaginatedFilteredAndOnlyMine`; step 12*
+- [ ] Only `KycStatus=VERIFIED` can create BC → else 403 — *`testUnverifiedMembersAreBlockedWith403`; step 1*
+- [ ] `ContributionAmount` always 5000 — *`testCreate…`, `testContributionAmountCannotBeOverriddenFromTheBody` (+ DB CHECK from Phase 1)*
+- [ ] Unique `ReferralCode` generated — *`testEveryBcGetsItsOwnUniqueReferralCode`, `PlacementPolicyTest::testReferralCodes…`*
+- [ ] Optional referrer code → `HasReferred=1`, `referral_event` row — *`testReferralSetsHasReferredRecordsEventAndPlacesUnderReferrer`; steps 4, 8*
+- [ ] Placement algorithm implemented (or `sp_PlaceInMatrix`) — *`PlacementPolicy` + `PlacementPolicyTest` (10), `testPlacementFillsReferrerThenSpillsBreadthFirst`, `testSamePersonIsNeverPlacedInSuccessivePositions`; `placement_tree.txt`*
+- [ ] `contribution_payment` row on create — *`testCreate…PersistsEverything`, `testApiCreateMatchesSpCreateBoardContribution`*
+- [ ] `personal_identity.TotalContributed` updated — *same; replay does not double it (`testIdempotentReplay…`)*
+- [ ] `audit_log` `BC_CREATED` — *`testCreate…` (+ `BC_PLACED` on placement); `placement_tree.txt`*
+- [ ] Tests: unverified blocked, create OK, referral side-effects, idempotency — *`evidence/phase3/phpunit.txt`*
 
 ### Evidence
 
 | Item | Link / path | Notes |
 |------|-------------|-------|
-| Test run output | | |
-| Sample BC create response | | |
-| Placement notes (algorithm doc) | | |
+| Test run output | `evidence/phase3/phpunit.txt` | `OK (135 tests, 2738 assertions)`, PHPUnit-11-style warning handling, test DB self-provisioned from scratch |
+| Sample BC create response | `evidence/phase3/http_transcript.txt` | 12 steps over real HTTP, all PASS (create, replay, 409, 403, 422, status, list, 404) |
+| Placement notes (algorithm doc) | `backend/PHASE3_NOTES.md` §3, `evidence/phase3/placement_tree.txt` | BFS spill tree of 7 BCs with TotalPartnersUnder; 6 referral_event rows |
+| OpenAPI fragment | `backend/openapi/fragments/board-contributions.yaml`, `evidence/phase3/openapi_validation.txt` | OpenAPI 3.1 valid; route ↔ fragment test covers all 11 routes |
 
 ### Notes / blockers
 
-_…_
+- **Gate order:** Phases 0, 1 and 2 are not `PASSED` yet; Phase 3 builds on all three. Your machine's Phase 2 HTTP evidence (2026-12-02 22:46Z) passed 17/17 with emails `SENT`.
+- **Decide before relying on Phase 3** (PHASE3_NOTES §6):
+  - **Q15:** payment is self-declared. The PRD procedure marks it CONFIRMED immediately and no PRD defines who verifies it. This is the main financial risk.
+  - **Q13:** a BC created without a referral code becomes its own root. No PRD says where these should go.
+  - **Q14:** how "successive positions" (REQ-BC-004) is interpreted.
+- **Additive migrations:** 0027 `idempotency_key`, 0028 index on `contribution_payment(PaymentMethod, PaymentReference)`. Run `php bin/db.php migrate` on the dev DB.
+- **Create + place:** one PHP transaction with the same effects as `sp_CreateBoardContribution` (parity-tested). The procedures commit internally, so chaining them is not atomic.
+- **Matrices:** `MatrixId` / `PositionInMatrix` / `board_matrix` are left for Phase 4 (board instances and splits). This corrects the Phase 1 note.
 
 ---
 
@@ -239,48 +250,62 @@ _…_
 
 **Goal:** Core domain engine. Hardest gate — amounts must be exact.
 
-**Status:** `NOT STARTED`  
-**Depends on:** Phase 3 PASSED  
-**Started:** —  
+**Status:** `IN PROGRESS` — deliverables complete, T1–T5 green in the sandbox **and locally** (run 3, 2026-12-03), awaiting human Evidence Gate review  
+**Depends on:** Phase 3 PASSED (**not yet** — see Notes)  
+**Started:** 2026-12-03  
 **Passed:** —
 
 ### Checklist
 
-- [ ] Level advancement uses PRD amounts via `fn_GetPayoutAmount` (or exact equivalent)
-- [ ] L2 pays **1250 only if** `HasReferred=1`; otherwise 0 at L2
-- [ ] L3–L9 amounts match PRD
-- [ ] `payout_ledger` rows created on advance (status `CALCULATED`)
-- [ ] Batch run: `CALCULATED` → `READY`
-- [ ] `mark-paid` → wallet credit + `PAID` + notification path
-- [ ] **L9 reinsertion:**
+> Reviewer: `php bin/db.php migrate` (0029, 0030 — migration account), then `composer test` and
+> `composer evidence:phase4` (runs T1–T5, writes `backend/tests/REPORT.md` and `evidence/phase4/`). Pointers in *italics*.
+
+- [ ] Level advancement uses PRD amounts via `fn_GetPayoutAmount` (or exact equivalent) — *engine calls `sp_AdvanceBoardLevel`; `AdminPayoutApiTest::testPayoutAmountsPerLevelAreExactlyThePrdValues`*
+- [ ] L2 pays **1250 only if** `HasReferred=1`; otherwise 0 at L2 — *T2, T3*
+- [ ] L3–L9 amounts match PRD — *T1 (L3 7500); T4: 512-network gross 1,890,000 = every level's PRD amount × BCs reaching it*
+- [ ] `payout_ledger` rows created on advance (status `CALCULATED`) — *T1, T3, T5*
+- [ ] Batch run: `CALCULATED` → `READY` — *T1, `testBatchRunContractAuditAndIdempotency` (L9 excluded: T4)*
+- [ ] `mark-paid` → wallet credit + `PAID` + notification path — *T1 (+7500.00, `payout.credited` SENT), `testMarkPaidAuditsAdminAndSendsPayoutCredited`*
+- [ ] **L9 reinsertion:** — *T4*
   - [ ] Gross 375000, fee 5000, net **370000** to wallet
   - [ ] Old BC → `REINSERTED`
   - [ ] New BC at L1 / Bronze-3, `CycleNumber = old+1`
   - [ ] `HasReferred` preserved
   - [ ] `reinsertion_log` + `contribution_payment` (`REINSERTION_CREDIT`)
-- [ ] `audit_log` for advance + reinsertion + mark-paid
-- [ ] Notifications queued: `board.graduated`, `payout.credited`, `reinsertion.completed`
-- [ ] Admin: `POST /admin/payouts/batch-run`, `POST /admin/payouts/{id}/mark-paid` (at least Super Admin)
+- [ ] `audit_log` for advance + reinsertion + mark-paid — *`LEVEL_ADVANCED` (T1, T2), `REINSERTION_COMPLETED` (T4), `PAYOUT_MARKED_PAID` ADMIN + IP (T5, mark-paid test), `PAYOUT_BATCH_RUN`*
+- [ ] Notifications queued: `board.graduated`, `payout.credited`, `reinsertion.completed` — *T1–T4 assert the emails; `TemplateContractTest`*
+- [ ] Admin: `POST /admin/payouts/batch-run`, `POST /admin/payouts/{id}/mark-paid` (at least Super Admin) — *T5 + `testRoleMatrix` (SUPER_ADMIN, TREASURER; CEO batch-run only)*
 
 ### Critical tests (all must pass)
 
-- [ ] T1: Advance pays L3 = 7500
-- [ ] T2: L2 + `HasReferred=0` → no bonus
-- [ ] T3: L2 + `HasReferred=1` → 1250
-- [ ] T4: L9 reinsertion → wallet +370000, new BC exists, old `REINSERTED`
-- [ ] T5: `mark-paid` rejects non-`READY` / handles replay safely
+- [ ] T1: Advance pays L3 = 7500 — *sandbox ✅ `7500.00 / 0.00 / 7500.00`, wallet +7500.00*
+- [ ] T2: L2 + `HasReferred=0` → no bonus — *sandbox ✅ 0 ledger rows, 0.00*
+- [ ] T3: L2 + `HasReferred=1` → 1250 — *sandbox ✅ `1250.00`, IsReferralBonus 1*
+- [ ] T4: L9 reinsertion → wallet +370000, new BC exists, old `REINSERTED` — *sandbox ✅ `375000.00 − 5000.00 = 370000.00`, one wallet credit*
+- [ ] T5: `mark-paid` rejects non-`READY` / handles replay safely — *sandbox ✅ 422 / 200 replay / 409, one credit*
 
 ### Evidence
 
 | Item | Link / path | Notes |
 |------|-------------|-------|
-| `tests/REPORT.md` or CI log | | **Required** |
-| T4 assertion output | | Show net 370000 |
-| T2 / T3 outputs | | |
+| `tests/REPORT.md` or CI log | `backend/tests/REPORT.md`, `evidence/phase4/REPORT.md`, `evidence/phase4/phpunit_phase4.txt` | **5 / 5 green** (sandbox, PHP 8.3.6, MySQL 8.0.46). Re-run locally with `composer evidence:phase4` |
+| T4 assertion output | `evidence/phase4/REPORT.md` § T4 | net **370000.00**, old REINSERTED, new L1/Bronze-3 cycle 2, 512-network 2,560,000 / 1,890,000 / 1,885,000 / 670,000 |
+| T2 / T3 outputs | `evidence/phase4/REPORT.md` § T2, § T3 | T2: 0 rows / 0.00 · T3: 1250.00 |
+| Full suite | `evidence/phase4/full_suite.txt` | `OK (152 tests, 4062 assertions)` |
+| OpenAPI fragment | `backend/openapi/fragments/admin-payouts.yaml` | route ↔ fragment test covers all 14 routes |
 
 ### Notes / blockers
 
-_…_
+- **Gate order:** Phases 0–3 are not `PASSED` yet; Phase 4 builds on all of them.
+- **Partner count** (PHASE4_NOTES §2): a BC advances while `TotalPartnersUnder + 1 >= fn_GetMinPartnersForLevel(next)`. This is the only reading that reproduces the PRD's 512-member figures, which T4 asserts.
+- **Q1 resolved** (PHASE4_NOTES §3): migration 0029 makes `sp_ProcessReinsertion` mark the L9 ledger row PAID. batch-run skips L9 and mark-paid on L9 returns 422, so 370000 is credited exactly once.
+- **Admin login is not in any PRD** (PHASE4_NOTES §5). A minimal `POST /api/v1/admin/auth/login` with its own JWT audience was needed to protect the payout routes by role. Create staff with `composer admin:create`. Staff refresh/logout/invite are Phase 5.
+- **Not built (outside Phase 4 deliverables):** board splits / follow-the-leader (REQ-BP-003/004), children becoming roots after reinsertion (REQ-RI-005), weekly scheduler for batch-run.
+- **Open questions:** Q2 (`referral_event.BonusPaid`), Q13 (organic and reinserted BCs are new roots), Q15 (self-declared payments), Q16 (who sets `FAILED`), Q17 (weekly cut-off for batch-run).
+- **Local run 1 (2026-12-03):** T4 and T5 got HTTP 500 and the suite took 31 min; the cause was not visible because the test hid the server error. Fixed so it can't repeat silently: see PHASE4_NOTES §9. Do not run `composer test` and `composer evidence:phase4` at the same time — the second now refuses to start.
+- **Local run 3 (2026-12-03 10:56 UTC):** `composer evidence:phase4` — **5/5 green**, PHP 8.2.9, PHPUnit 11.5.58, progression of the 512 network 4.9 s, commit latency 0.8 ms (`evidence/phase4/REPORT.md`, `phpunit_phase4.txt`).
+- **Local run 2 (2026-12-03):** every T4 amount passed; only the < 60 s timing failed (276 s). Engine reduced to 384 commits for the 512 network. If it still fails, the message shows your MySQL's ms per commit — see PHASE4_NOTES §8 for dev-only Laragon settings.
+- **Dev DB:** after migrating, run `composer progression:sweep` once — BCs left from Phase 3 testing that are already eligible will advance.
 
 ---
 
@@ -288,44 +313,54 @@ _…_
 
 **Goal:** Full admin API surface, role enforcement, frozen contract.
 
-**Status:** `NOT STARTED`  
-**Depends on:** Phase 4 PASSED  
-**Started:** —  
+**Status:** `IN PROGRESS` — all deliverables built; 188/188 tests green in the sandbox; awaiting local run, human Evidence Gate review and the `api-v1.0` tag  
+**Depends on:** Phase 4 PASSED (**not yet** — gate review pending, though T1–T5 are green locally)  
+**Started:** 2026-12-03  
 **Passed:** —
 
 ### Checklist
 
-- [ ] Roles enforced: `SUPER_ADMIN`, `CEO`, `NETWORK_ADMIN`, `IDENTITY_OFFICER`, `TREASURER`, `RISK_MANAGER`, `MEMBER_WELFARE`
-- [ ] Admin identities list/detail + `PATCH .../kyc`
-- [ ] `GET /api/v1/admin/dashboard`
-- [ ] Matrices list/detail (read)
-- [ ] Force-advance with **mandatory reason** + audit
-- [ ] Risk fund + claims endpoints (basic)
-- [ ] Benefits + benefit claims endpoints (basic)
-- [ ] Security incidents endpoints (basic)
-- [ ] Staff users + role assignment (Super Admin)
-- [ ] `GET /api/v1/admin/audit-logs` (filters)
-- [ ] `GET /api/v1/health` (+ queue if applicable)
-- [ ] KYC approve/reject triggers notifications
-- [ ] **IDOR:** member A cannot read member B’s BC → 403/404
-- [ ] Member cannot call mark-paid / KYC admin routes
-- [ ] Single `openapi.yaml` (OpenAPI 3.1) covers all `/api/v1` routes
-- [ ] Swagger UI at `/api/docs` (dev)
-- [ ] Git tag **`api-v1.0`**
+> Reviewer: `php bin/db.php migrate` (0031), then `composer test` and `composer evidence:phase5` (writes `evidence/phase5/`).
+> Swagger: `composer serve` → http://localhost:8080/api/docs. Pointers in *italics*; details in `backend/PHASE5_NOTES.md`.
+
+- [ ] Roles enforced: `SUPER_ADMIN`, `CEO`, `NETWORK_ADMIN`, `IDENTITY_OFFICER`, `TREASURER`, `RISK_MANAGER`, `MEMBER_WELFARE` — *`Permissions.php`; `RoleMatrixTest` sends every admin route × 7 roles (238 requests) + member token + no token; `role_matrix.md`*
+- [ ] Admin identities list/detail + `PATCH .../kyc` — *`AdminIdentityApiTest` (5)*
+- [ ] `GET /api/v1/admin/dashboard` — *`testDashboardMatchesTheDatabase`*
+- [ ] Matrices list/detail (read) — *`testMatricesListAndDetail` (fixture row: board splits not built yet, NOTES §6)*
+- [ ] Force-advance with **mandatory reason** + audit — *`testForceAdvanceRequiresReasonAndNextLevelAndIsAudited` (FORCE_ADVANCED, before/after + reason; L2 1250, L3 7500 via sp_AdvanceBoardLevel)*
+- [ ] Risk fund + claims endpoints (basic) — *`AdminOperationsApiTest` (allocate, workflow, OUTFLOW, no negative balance)*
+- [ ] Benefits + benefit claims endpoints (basic) — *same (stock, `benefit.claim_update`)*
+- [ ] Security incidents endpoints (basic) — *same (assign/resolve/close, CRITICAL → `security.alert`)*
+- [ ] Staff users + role assignment (Super Admin) — *`AdminSystemApiTest` (invite → must change password, role change immediate, deactivate, last Super Admin guard, reset)*
+- [ ] `GET /api/v1/admin/audit-logs` (filters) — *`testAuditLogFiltersPaginationAndAuditedCsvExport`, CSV-injection test*
+- [ ] `GET /api/v1/health` (+ queue if applicable) — *`testHealthIsPublicAndQueueHealthIsSuperAdminOnly`*
+- [ ] KYC approve/reject triggers notifications — *`kyc.verified` / `kyc.rejected` rows SENT + emails asserted*
+- [ ] **IDOR:** member A cannot read member B’s BC → 403/404 — *`IdorTest`: 404, byte-identical to a missing BC; `idor.json`*
+- [ ] Member cannot call mark-paid / KYC admin routes — *`testMemberCannotMarkPaidOrChangeKyc` + 401 on all 38 admin routes*
+- [ ] Single `openapi.yaml` (OpenAPI 3.1) covers all `/api/v1` routes — *`OpenApiContractTest` (52 operations both ways, permission named per admin op); validator output*
+- [ ] Swagger UI at `/api/docs` (dev) — *`swagger_ui.png`; 404 when production*
+- [ ] Git tag **`api-v1.0`** — *after this gate: commands in PHASE5_NOTES §9*
 
 ### Evidence
 
 | Item | Link / path | Notes |
 |------|-------------|-------|
-| `openapi.yaml` | | |
-| Swagger screenshot or URL | | |
-| IDOR test output | | |
-| Role matrix test output | | |
-| Tag `api-v1.0` | | |
+| `openapi.yaml` | `backend/openapi/openapi.yaml`, `evidence/phase5/openapi_validation.txt` | 48 paths / 52 operations; valid OpenAPI 3.1 (openapi-spec-validator) |
+| Swagger screenshot or URL | `evidence/phase5/swagger_ui.png`; http://localhost:8080/api/docs | sandbox render: 10 tags, 52 operations, no console errors |
+| IDOR test output | `evidence/phase5/idor.json`, `phpunit_phase5.txt` | A → B's BC: 404 (same body as a missing BC) |
+| Role matrix test output | `evidence/phase5/role_matrix.md` (+ `.json`), `routes.txt` | 34 permission routes × 7 roles + 6 report types × 7 roles |
+| Tag `api-v1.0` | — | create after review (PHASE5_NOTES §9) |
+| Full suite | sandbox `OK (188 tests, 4738 assertions)` | re-run locally |
 
 ### Notes / blockers
 
-_…_
+- **Gate order:** Phases 0–4 are not `PASSED` yet.
+- **Staff login was not in any PRD** (Phase 4); Phase 5 completes it: refresh 30 d rotated with reuse detection, logout, change password, `MustChangePassword` for invited/reset staff.
+- **PRD conflicts resolved (NOTES §3):** CEO is *not* allowed mark-paid or force-advance (endpoint text / REQ-PAY-003 over the §10 ticks). Custom roles (Admin Web §2.2) need a schema change — not built.
+- **Money settings are locked** (422): amounts are fixed by the PRD and paid from `fn_GetPayoutAmount`.
+- **Known gaps (NOTES §6):** matrices stay empty until board splits exist; no member endpoint submits risk/benefit claims; member read endpoints (`/me/wallet`, `/me/payouts`, `/me/notifications`, BC tree/history/referrals) are not in v1.0 — additive, needed before Phase 7.
+- **Open questions:** Q18 (referral.bonus_paid), Q19 (CEO rights), Q20 (custom roles), Q21 (claim submission) + earlier ones.
+- **Files removed this phase:** `backend/openapi/fragments/` (merged into `openapi.yaml`) and `backend/src/Http/Middleware/RequireRoleMiddleware.php` (replaced by `RequirePermissionMiddleware`).
 
 ---
 
@@ -518,6 +553,12 @@ _…_
 
 | Date | Phase | What was done | Result |
 |------|------:|---------------|--------|
+| 2026-12-03 | 5 | Admin API surface (39 admin + health routes), permission-based RBAC, staff refresh/logout/password/invite, migration 0031, 4 templates, single openapi.yaml + Swagger UI, RoleMatrix/IDOR/OpenAPI contract + 5 admin test classes | Sandbox 188/188 OK — awaiting local run, gate, tag `api-v1.0` |
+| 2026-12-03 | 4 | Local run 3: `composer evidence:phase4` | **5/5 green** locally, progression 4.9 s |
+| 2026-12-03 | 4 | Local run 2: all T4 amounts passed, only NFR timing failed (276 s on dev MySQL). Engine now reads each ancestor chain in one query, caches levels, batches notifications: 10,258 → 2,942 statements, ~1,500 → 384 commits; T4 reports commit latency | Sandbox 152/152 OK · progression 1.2 s — re-run locally |
+| 2026-12-03 | 4 | Fix after local run (T4/T5 500s, 31 min): job failures no longer fail BC create, one test run per test DB (lock), server exception shown in test failures, T4 builds members as fixtures + times the deferred jobs | Sandbox 152/152 OK · T4 progression 3.4 s — re-run `composer test` locally |
+| 2026-12-03 | 4 | Progression engine + BoardProgressionJob + sweep, reinsertion settles L9 row (0029), admin login + admin_session (0030), batch-run + mark-paid with RBAC, 3 templates, OpenAPI fragment, T1–T5 + 11 admin tests, tests/REPORT.md | Sandbox 152/152 OK · T1–T5 5/5 green — awaiting local run + gate |
+| 2026-12-03 | 3 | BC create (idempotent, KYC-gated, referral + BFS placement + same-person rule), 3 GET endpoints, bc.created email, migrations 0027–0028, OpenAPI fragment, 30 new tests | Sandbox 135/135 OK · HTTP evidence 12/12 PASS — awaiting human gate |
 | 2026-12-02 | 2 | Fix after first local run: self-provisioning test DB, TemplateRenderer fails on missing data, phpunit.xml fails on warnings/notices | Sandbox 105/105 OK (empty + missing test DB) — re-run `composer test` locally |
 | 2026-12-02 | 2 | Auth API (7 endpoints), JWT + rotating refresh, Argon2id, rate limits, NotificationService + PhpMailAdapter + 2 templates, migrations 0022–0026, OpenAPI fragment, 80 new tests | PHPUnit 105/105 OK · HTTP evidence 21/21 PASS (sandbox) — awaiting human gate |
 | 2026-12-02 | 0 | Unit smoke tests, placeholder `public/index.php`, evidence script, README install/test/serve, `.gitignore`/composer tweaks | Smoke 9/9 OK (sandbox) · `composer install` pending on dev machine |

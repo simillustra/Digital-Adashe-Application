@@ -59,8 +59,7 @@ outside `APP_ENV=local|testing`.
 | POST | `/api/v1/auth/password/reset` | — | 10/min per IP |
 | GET  | `/api/v1/auth/me` | Bearer | 120/min per member |
 
-Contract: [`openapi/fragments/auth.yaml`](openapi/fragments/auth.yaml) (OpenAPI 3.1; merged into the
-single `openapi.yaml` + Swagger UI in Phase 5). Design, security decisions, PRD conflicts and open
+Contract: [`openapi/openapi.yaml`](openapi/openapi.yaml) (OpenAPI 3.1, frozen at `api-v1.0`). Design, security decisions, PRD conflicts and open
 questions: [`PHASE2_NOTES.md`](PHASE2_NOTES.md).
 
 ```bash
@@ -73,11 +72,84 @@ Emails (`auth.welcome`, `auth.password_reset`) go through `NotificationService` 
 (`QUEUED` → `SENT`/`FAILED`). Without a configured mail transport (Laragon: *Menu → Preferences → Mail*),
 `mail()` returns false and the row is `FAILED` — the API response is unaffected.
 
+## Board Contributions API (Phase 3)
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/api/v1/board-contributions` | Bearer + `Idempotency-Key: <uuid>` (required). KYC must be VERIFIED (else 403). |
+| GET  | `/api/v1/board-contributions/{uuid}` | Own BCs only (others → 404) |
+| GET  | `/api/v1/board-contributions/{uuid}/status` | `ContributionStatus` + `ReinsertionStatus` |
+| GET  | `/api/v1/me/board-contributions` | `?status=&page=&per_page=` (max 100) |
+
+```bash
+curl -s -X POST http://localhost:8080/api/v1/board-contributions \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(php -r 'echo bin2hex(random_bytes(4));')-0000-4000-8000-000000000001" \
+  -d '{"PaymentMethod":"BANK_TRANSFER","PaymentReference":"TRX-998877","ReferralCode":"A1B2C3D4E5"}'
+```
+
+Always 5000.00. Optional `ReferralCode` → referrer `HasReferred=1` + `referral_event`, and the new BC is
+placed under the referrer (or spilled breadth-first in the referrer's tree). Retrying with the same
+`Idempotency-Key` returns the original 201 (`Idempotent-Replayed: true`) and creates nothing.
+Placement algorithm, decisions and open questions: [`PHASE3_NOTES.md`](PHASE3_NOTES.md).
+Contract: [`openapi/openapi.yaml`](openapi/openapi.yaml).
+
+> Verify a member's KYC with `PATCH /api/v1/admin/personal-identities/{uuid}/kyc` (IDENTITY_OFFICER, CEO or SUPER_ADMIN) — see Phase 5 below.
+
+## Progression, payouts & reinsertion (Phase 4)
+
+After every Board Contribution placed **with a referral code**, a `BoardProgressionJob` runs the
+progression engine (`ProgressionService`) on all ancestors. A BC advances while
+`TotalPartnersUnder + 1 >= fn_GetMinPartnersForLevel(next)` (1, 4, 8 … 512), through `sp_AdvanceBoardLevel`
+(payout row `CALCULATED`; L2 = 1250 **only if** `HasReferred = 1`). At L9 `sp_ProcessReinsertion` credits
+**370000** (375000 − 5000) to the wallet, marks the old BC `REINSERTED` and creates a new L1 / Bronze-3 BC.
+
+| Method | Path | Roles |
+|---|---|---|
+| POST | `/api/v1/admin/auth/login` | any active staff account (`{Email, Password}` → 15-min admin token) |
+| POST | `/api/v1/admin/payouts/batch-run` | TREASURER, SUPER_ADMIN, CEO — `CALCULATED → READY` (never L9) |
+| POST | `/api/v1/admin/payouts/{uuid}/mark-paid` | TREASURER, SUPER_ADMIN — `READY → PAID`, wallet credit (`{PaymentReference}`) |
+
+```bash
+composer admin:create -- --email=treasurer@example.org --name="Ada Treasurer" --role=TREASURER   # password prompted (or ADMIN_PASSWORD env)
+composer progression:sweep   # recovery: re-evaluate every BC that is due (idempotent)
+composer test:phase4         # T1–T5 only → writes tests/REPORT.md
+```
+
+Decisions, the partner-count derivation and open questions: [`PHASE4_NOTES.md`](PHASE4_NOTES.md).
+Contract: [`openapi/openapi.yaml`](openapi/openapi.yaml).
+
+## Admin API, RBAC & Swagger (Phase 5)
+
+Every admin route needs an admin token **and** one permission; roles are bundles of permissions
+(`GET /api/v1/admin/roles`, or the table in [`PHASE5_NOTES.md`](PHASE5_NOTES.md) §3).
+
+| Area | Routes (`/api/v1/admin/…`) |
+|---|---|
+| Staff auth | `auth/login`, `auth/refresh` (rotating, 30 d), `auth/logout`, `auth/password`, `auth/me` |
+| Identity & KYC | `personal-identities` (list, `{uuid}`), `{uuid}/kyc` (VERIFIED/REJECTED → email), `{uuid}/status` |
+| Network | `dashboard`, `board-contributions` (list, `{uuid}`), `board-contributions/{uuid}/force-advance` (reason required), `matrices` (list, `{uuid}`) |
+| Finance | `payouts` (list), `payouts/batch-run`, `payouts/{uuid}/mark-paid`, `reports/{type}` (json/csv) |
+| Risk, benefits, security | `risk-fund`, `risk-fund/allocate`, `risk-claims` (+ PATCH), `benefits` (+ POST), `benefit-claims` (+ PATCH), `security-incidents` (+ POST, PATCH) |
+| Teams | `staff-users` (list, invite, `{uuid}`, PATCH role/active, `{uuid}/reset-password`), `roles` |
+| System | `audit-logs` (filters, CSV export), `settings` (+ PATCH; money keys locked), `/api/v1/health` (public), `/api/v1/health/queue` |
+
+First Super Admin (then invite everyone else through the API):
+
+```bash
+php bin/db.php migrate                                   # applies 0031
+composer admin:create -- --email=you@example.org --name="Your Name" --role=SUPER_ADMIN
+composer test:phase5                                     # role matrix, IDOR, OpenAPI contract, admin endpoints
+```
+
 ## Evidence scripts
 
 ```bash
 composer evidence:phase0   # = php bin/phase0-evidence.php → ../evidence/phase0/*.txt, exit 0 = PASS
 composer evidence:phase2   # = php bin/phase2-evidence.php (needs `composer serve` running) → ../evidence/phase2/
+composer evidence:phase3   # = php bin/phase3-evidence.php (needs `composer serve` running) → ../evidence/phase3/
+composer evidence:phase4   # = php bin/phase4-evidence.php → runs T1–T5, copies tests/REPORT.md + log to ../evidence/phase4/
+composer evidence:phase5   # = php bin/phase5-evidence.php → role matrix, IDOR, OpenAPI contract → ../evidence/phase5/
 ```
 
 ## Other commands
@@ -111,8 +183,8 @@ php bin/db.php verify           # expect: 35 checks, 35 passed => PHASE 1 VERIFY
 ```
 bin/
   db.php            # migrate / seed / verify / status / fresh
-  phase0-evidence.php, phase2-evidence.php
-openapi/fragments/  # per-phase OpenAPI fragments (merged in Phase 5)
+  phase0…phase5-evidence.php, admin-create.php, progression.php
+openapi/openapi.yaml  # THE API contract (OpenAPI 3.1) — frozen at api-v1.0, additive changes only
 public/
   index.php         # front controller
 resources/templates/email/   # inline-HTML email templates (auth.welcome, auth.password_reset)
@@ -137,4 +209,10 @@ tests/
 
 ## OpenAPI
 
-Phase 2+ fragments live in `openapi/fragments/`. From Phase 5: merge into one `openapi.yaml`, serve Swagger UI at `/api/docs` in development only, freeze, tag `api-v1.0`.
+One file: [`openapi/openapi.yaml`](openapi/openapi.yaml) — every `/api/v1` route (52 operations), checked both ways by
+`tests/Integration/Http/OpenApiContractTest.php`. **Frozen at git tag `api-v1.0`: additive changes only** (new paths,
+new optional fields; never rename, remove or retype). See [`PHASE5_NOTES.md`](PHASE5_NOTES.md) §9.
+
+**Swagger UI (development only):** `composer serve`, then open <http://localhost:8080/api/docs>
+(on a Laragon virtual host: `http://<your-host>/api/docs`). Raw contract: `/api/docs/openapi.yaml`.
+Enabled when `APP_ENV` is `local` or `testing`; `DOCS_ENABLED=true|false` overrides. In production it answers 404.

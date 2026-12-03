@@ -32,7 +32,10 @@
     }
   },
   "scripts": {
-    "test": "phpunit",
+    "test": [
+      "Composer\\Config::disableProcessTimeout",
+      "phpunit"
+    ],
     "test:unit": "phpunit --testsuite Unit",
     "serve": [
       "Composer\\Config::disableProcessTimeout",
@@ -44,7 +47,20 @@
     "db:status": "php bin/db.php status",
     "evidence:phase0": "php bin/phase0-evidence.php",
     "test:integration": "phpunit --testsuite Integration",
-    "evidence:phase2": "php bin/phase2-evidence.php"
+    "evidence:phase2": "php bin/phase2-evidence.php",
+    "evidence:phase3": "php bin/phase3-evidence.php",
+    "test:phase4": "phpunit --filter Phase4CriticalTest",
+    "evidence:phase4": [
+      "Composer\\Config::disableProcessTimeout",
+      "php bin/phase4-evidence.php"
+    ],
+    "progression:sweep": "php bin/progression.php",
+    "admin:create": "php bin/admin-create.php",
+    "evidence:phase5": [
+      "Composer\\Config::disableProcessTimeout",
+      "php bin/phase5-evidence.php"
+    ],
+    "test:phase5": "phpunit --filter \"RoleMatrixTest|IdorTest|OpenApiContractTest|Admin\""
   },
   "minimum-stability": "stable",
   "prefer-stable": true,
@@ -58,7 +74,8 @@
     "db:status": "List migration status",
     "evidence:phase0": "Collect Phase 0 Evidence Gate files into ../evidence/phase0",
     "test:integration": "Run Integration suite (needs DB_TEST_* -> migrated *_test DB)",
-    "evidence:phase2": "Phase 2 HTTP evidence against a running `composer serve` -> ../evidence/phase2"
+    "evidence:phase2": "Phase 2 HTTP evidence against a running `composer serve` -> ../evidence/phase2",
+    "evidence:phase3": "Phase 3 HTTP evidence against a running `composer serve` -> ../evidence/phase3"
   },
   "config": {
     "sort-packages": true,

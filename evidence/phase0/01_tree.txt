@@ -1,0 +1,100 @@
+# 2026-12-02T23:17Z · Windows NT 10.0 · PHP 8.2.9
+
+digital-adashe.io/
+├── AI_PROMPTS/
+│   ├── MASTER_PROMPT.md
+│   ├── PHASE_00_Foundation.md
+│   ├── PHASE_01_Database.md
+│   ├── PHASE_02_Auth_Identity_KYC.md
+│   ├── PHASE_03_Board_Contribution.md
+│   ├── PHASE_04_Progression_Payouts_Reinsertion.md
+│   ├── PHASE_05_RBAC_OpenAPI.md
+│   ├── PHASE_06_Admin_Web.md
+│   ├── PHASE_07_Member_Web.md
+│   ├── PHASE_08_Mobile.md
+│   └── PHASE_09_Hardening.md
+├── admin-web/
+│   └── README.md
+├── backend/
+│   ├── bin/
+│   │   ├── db.php
+│   │   ├── phase0-evidence.php
+│   │   ├── phase2-evidence.php
+│   │   └── phase3-evidence.php
+│   ├── database/
+│   │   ├── evidence/
+│   │   ├── migrations/
+│   │   ├── seeds/
+│   │   ├── verify/
+│   │   ├── PHASE1_NOTES.md
+│   │   └── README.md
+│   ├── openapi/
+│   │   └── fragments/
+│   ├── public/
+│   │   └── index.php
+│   ├── resources/
+│   │   └── templates/
+│   ├── src/
+│   │   ├── Application/
+│   │   ├── Domain/
+│   │   ├── Http/
+│   │   ├── Infrastructure/
+│   │   └── Notifications/
+│   ├── tests/
+│   │   ├── Integration/
+│   │   ├── Support/
+│   │   ├── Unit/
+│   │   └── bootstrap.php
+│   ├── .env
+│   ├── .env.example
+│   ├── PHASE2_NOTES.md
+│   ├── PHASE3_NOTES.md
+│   ├── README.md
+│   ├── composer.json
+│   ├── composer.lock
+│   └── phpunit.xml
+├── docs/
+│   ├── Digital_Adashe_Admin_UI_Interaction_States.docx
+│   ├── Digital_Adashe_Admin_Web_PRD.docx
+│   ├── Digital_Adashe_Backend_API_Detailed_Endpoints.docx
+│   ├── Digital_Adashe_Backend_API_First_PRD.docx
+│   ├── Digital_Adashe_Full_PRD_Database_Schema.docx
+│   ├── Digital_Adashe_Investment_Development_Proposal.docx
+│   ├── Digital_Adashe_Investor_Pitch_Deck.pptx
+│   ├── Digital_Adashe_Mobile_PRD.docx
+│   ├── Digital_Adashe_PRD_AI_Native.docx
+│   ├── Digital_Adashe_Web_PRD.docx
+│   ├── Digital_Adashe_Web_PRD_Responsive_Mobile.docx
+│   └── README.md
+├── evidence/
+│   ├── phase0/
+│   ├── phase2/
+│   │   ├── db_rows.txt
+│   │   ├── http_transcript.txt
+│   │   ├── mail_proof.txt
+│   │   ├── openapi_validation.txt
+│   │   └── phpunit.txt
+│   └── phase3/
+│       ├── http_transcript.txt
+│       ├── openapi_validation.txt
+│       ├── phpunit.txt
+│       └── placement_tree.txt
+├── member-web/
+│   └── README.md
+├── mobile/
+│   └── README.md
+├── product/
+│   ├── Digital_Adashe_Admin_UI_Interaction_States.docx
+│   ├── Digital_Adashe_Admin_Web_PRD.docx
+│   ├── Digital_Adashe_Backend_API_Detailed_Endpoints.docx
+│   ├── Digital_Adashe_Backend_API_First_PRD.docx
+│   ├── Digital_Adashe_Full_PRD_Database_Schema.docx
+│   ├── Digital_Adashe_Investment_Development_Proposal (1).docx
+│   ├── Digital_Adashe_Mobile_PRD.docx
+│   ├── Digital_Adashe_PRD_AI_Native.docx
+│   ├── Digital_Adashe_Web_PRD.docx
+│   └── Digital_Adashe_Web_PRD_Responsive_Mobile.docx
+├── .gitignore
+├── PROGRESS.md
+├── README.md
+└── START_HERE.md

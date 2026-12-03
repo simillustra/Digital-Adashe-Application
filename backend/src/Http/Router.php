@@ -34,10 +34,27 @@ final class Router implements RequestHandlerInterface
         $this->dispatcher = null;
     }
 
-    /** @return list<array{method:string,path:string}> */
+    /**
+     * Every route with how it is protected (used by the OpenAPI parity test and the role-matrix test).
+     * auth: 'admin' | 'member' | 'public'; permission: the RBAC permission an admin route requires.
+     * @return list<array{method:string,path:string,auth:string,permission:?string}>
+     */
     public function routeList(): array
     {
-        return array_map(fn($r) => ['method' => $r[0], 'path' => $r[1]], $this->routes);
+        return array_map(function ($r): array {
+            $auth = 'public';
+            $permission = null;
+            foreach ($r[3] as $m) {
+                if ($m instanceof Middleware\AdminAuthenticateMiddleware) {
+                    $auth = 'admin';
+                } elseif ($m instanceof Middleware\AuthenticateMiddleware) {
+                    $auth = 'member';
+                } elseif ($m instanceof Middleware\RequirePermissionMiddleware) {
+                    $permission = $m->permission;
+                }
+            }
+            return ['method' => $r[0], 'path' => $r[1], 'auth' => $auth, 'permission' => $permission];
+        }, $this->routes);
     }
 
     public function handle(ServerRequestInterface $request): ResponseInterface

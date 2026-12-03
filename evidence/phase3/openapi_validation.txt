@@ -1,0 +1,14 @@
+$ openapi-spec-validator backend/openapi/fragments/*.yaml
+VALID — OpenAPI 3.1.0 openapi/fragments/auth.yaml
+  POST  /api/v1/auth/register
+  POST  /api/v1/auth/login
+  POST  /api/v1/auth/refresh
+  POST  /api/v1/auth/logout
+  POST  /api/v1/auth/password/forgot
+  POST  /api/v1/auth/password/reset
+  GET   /api/v1/auth/me
+VALID — OpenAPI 3.1.0 openapi/fragments/board-contributions.yaml
+  POST  /api/v1/board-contributions
+  GET   /api/v1/board-contributions/{uuid}
+  GET   /api/v1/board-contributions/{uuid}/status
+  GET   /api/v1/me/board-contributions

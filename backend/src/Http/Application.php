@@ -3,21 +3,46 @@ declare(strict_types=1);
 
 namespace Adashe\Http;
 
+use Adashe\Application\Admin\AdminAuthService;
+use Adashe\Application\Admin\AdminContext;
+use Adashe\Application\Admin\AdminIdentityService;
+use Adashe\Application\Admin\AdminNetworkService;
+use Adashe\Application\Admin\AuditLogService;
+use Adashe\Application\Admin\BenefitService;
+use Adashe\Application\Admin\ReportService;
+use Adashe\Application\Admin\RiskService;
+use Adashe\Application\Admin\SecurityIncidentService;
+use Adashe\Application\Admin\SettingsService;
+use Adashe\Application\Admin\StaffService;
 use Adashe\Application\Auth\AuthContext;
 use Adashe\Application\Auth\AuthService;
 use Adashe\Application\Auth\AuthValidator;
+use Adashe\Application\Board\BoardContributionService;
+use Adashe\Application\Board\BoardProgressionJob;
+use Adashe\Application\Board\ProgressionService;
+use Adashe\Application\Payout\PayoutService;
+use Adashe\Http\Controller\AdminController;
+use Adashe\Http\Controller\AdminMembersController;
+use Adashe\Http\Controller\AdminOperationsController;
+use Adashe\Http\Controller\AdminSystemController;
+use Adashe\Http\Controller\SystemController;
 use Adashe\Http\Controller\AuthController;
+use Adashe\Http\Controller\BoardContributionController;
+use Adashe\Http\Middleware\AdminAuthenticateMiddleware;
 use Adashe\Http\Middleware\AuthenticateMiddleware;
 use Adashe\Http\Middleware\ErrorHandlerMiddleware;
 use Adashe\Http\Middleware\JsonBodyMiddleware;
 use Adashe\Http\Middleware\RateLimitMiddleware;
 use Adashe\Http\Middleware\RequestIdMiddleware;
+use Adashe\Http\Middleware\RequirePermissionMiddleware;
 use Adashe\Http\Middleware\SecurityHeadersMiddleware;
 use Adashe\Infrastructure\Clock\SystemClock;
 use Adashe\Infrastructure\Config\Config;
 use Adashe\Infrastructure\Database\ConnectionFactory;
 use Adashe\Infrastructure\Persistence\AuditLogger;
 use Adashe\Infrastructure\Persistence\AuthSessionRepository;
+use Adashe\Infrastructure\Persistence\BoardContributionRepository;
+use Adashe\Infrastructure\Persistence\IdempotencyRepository;
 use Adashe\Infrastructure\Persistence\NotificationRepository;
 use Adashe\Infrastructure\Persistence\PasswordResetTokenRepository;
 use Adashe\Infrastructure\Persistence\PersonalIdentityRepository;
@@ -51,6 +76,7 @@ final class Application implements RequestHandlerInterface
     public readonly Router $router;
     public readonly QueueInterface $queue;
     public readonly Notifier $notifier;
+    public readonly ProgressionService $progression;
     private readonly RequestHandlerInterface $pipeline;
 
     /**
@@ -97,15 +123,29 @@ final class Application implements RequestHandlerInterface
         $service = new NotificationService($adapters);
 
         $notifier = null;
-        $runner = static function (JobInterface $job) use (&$notifier): void {
+        $progression = null;
+        $jobLogger = $overrides['error_logger'] ?? static fn(string $line) => error_log($line);
+        $runner = static function (JobInterface $job) use (&$notifier, &$progression, $jobLogger): void {
             if ($job instanceof SendNotificationJob) {
                 $notifier->handle($job);
+            } elseif ($job instanceof BoardProgressionJob) {
+                // A failed progression run must not fail the request that queued it (the BC is already
+                // committed). It is logged; `composer progression:sweep` re-evaluates anything left behind.
+                try {
+                    $progression->onPlaced($job->boardContributionId);
+                } catch (\Throwable $e) {
+                    $jobLogger(sprintf('[adashe] job=BoardProgressionJob bc=%d %s: %s at %s:%d',
+                        $job->boardContributionId, $e::class, $e->getMessage(), $e->getFile(), $e->getLine()));
+                }
             }
         };
         $queueMode = $overrides['queue'] ?? $config->string('QUEUE_DRIVER', 'deferred');
         $this->queue = $queueMode === 'sync' ? new SyncQueue($runner) : new DeferredQueue($runner);
         $notifier = new Notifier($notificationRepo, $this->queue, $service, $clock);
         $this->notifier = $notifier;
+        $bcRepository = new BoardContributionRepository($pdo);
+        $progression = new ProgressionService($pdo, $bcRepository, $notifier);
+        $this->progression = $progression;
 
         // --- application
         $auth = new AuthService(
@@ -115,6 +155,11 @@ final class Application implements RequestHandlerInterface
             $config->string('PASSWORD_RESET_URL', $config->string('APP_URL', 'http://localhost:8080') . '/reset-password'),
         );
         $controller = new AuthController($auth, $responder);
+        $bcController = new BoardContributionController(
+            new BoardContributionService($pdo, $bcRepository, new IdempotencyRepository($pdo), $audit, $notifier, $clock,
+                queue: $this->queue),
+            $responder,
+        );
 
         // --- routes (Detailed Endpoints PRD §2) with their protections
         $authLimit = $config->int('RATE_LIMIT_AUTH_PER_MINUTE', 10);   // REQ-SEC-03
@@ -142,6 +187,132 @@ final class Application implements RequestHandlerInterface
         $this->router->add('POST', '/api/v1/auth/password/forgot', $controller->forgot(...), [$perIpAndPhone('auth.forgot')]);
         $this->router->add('POST', '/api/v1/auth/password/reset', $controller->reset(...), [$perIp('auth.reset')]);
         $this->router->add('GET', '/api/v1/auth/me', $controller->me(...), [$authenticate, $perUser]);
+
+        // Board Contributions (Detailed Endpoints PRD §3–§4) — Phase 3
+        $uuid = '{uuid:[0-9a-fA-F-]{36}}';
+        $this->router->add('POST', '/api/v1/board-contributions', $bcController->create(...), [$authenticate, $perUser]);
+        $this->router->add('GET', "/api/v1/board-contributions/$uuid", $bcController->show(...), [$authenticate, $perUser]);
+        $this->router->add('GET', "/api/v1/board-contributions/$uuid/status", $bcController->status(...), [$authenticate, $perUser]);
+        $this->router->add('GET', '/api/v1/me/board-contributions', $bcController->mine(...), [$authenticate, $perUser]);
+
+        // ------------------------------------------------------------------ Admin (Phases 4–5)
+        // Separate JWT audience: member tokens never work here, admin tokens never work on member routes.
+        $adminJwt = new JwtService(
+            $config->string('JWT_SECRET'),
+            $config->string('JWT_ISSUER', $config->string('APP_URL', 'http://localhost:8080')),
+            $config->string('JWT_ADMIN_AUDIENCE', 'digital-adashe-admin'),
+            $config->int('JWT_ACCESS_TTL', 900),
+            $clock,
+        );
+        $adminController = new AdminController(
+            new AdminAuthService($pdo, $hasher, $adminJwt, $audit, $clock, $config->int('JWT_REFRESH_TTL', 2592000)),
+            new PayoutService($pdo, $audit, $notifier, $clock),
+            new ReportService($pdo),
+            $responder,
+        );
+        $membersController = new AdminMembersController(
+            new AdminIdentityService($pdo, $audit, $notifier, $clock),
+            new AdminNetworkService($pdo, $audit, $progression, $clock),
+            $responder,
+        );
+        $alertTo = array_values(array_filter(array_map('trim', explode(',', $config->string('SECURITY_ALERT_EMAILS', ''))),
+            fn(string $e) => filter_var($e, FILTER_VALIDATE_EMAIL) !== false));
+        $operationsController = new AdminOperationsController(
+            new RiskService($pdo, $audit, $clock),
+            new BenefitService($pdo, $audit, $notifier, $clock),
+            new SecurityIncidentService($pdo, $audit, $notifier, $clock, $alertTo),
+            $responder,
+        );
+        $systemAdminController = new AdminSystemController(
+            new StaffService($pdo, $hasher, $audit, $clock),
+            new AuditLogService($pdo, $audit),
+            new SettingsService($pdo, $audit, $clock),
+            $pdo, $queueMode, $responder,
+        );
+
+        $adminAuth = new AdminAuthenticateMiddleware($adminJwt, $pdo, $clock);
+        $perAdmin = new RateLimitMiddleware($limiter, 'admin', $apiLimit, 60,
+            fn(ServerRequestInterface $r) => ['admin:' . $r->getAttribute(AdminContext::ATTRIBUTE)->adminUserId]);
+        $adminLoginLimit = new RateLimitMiddleware($limiter, 'admin.login', $authLimit, 60, function (ServerRequestInterface $r): array {
+            $keys = ['ip:' . RateLimitMiddleware::clientIp($r)];
+            $body = $r->getParsedBody();
+            if (is_array($body) && is_string($body['Email'] ?? null) && $body['Email'] !== '') {
+                $keys[] = 'email:' . strtolower(trim($body['Email']));
+            }
+            return $keys;
+        });
+        // Every admin route: admin token → RBAC permission (Admin\Permissions) → per-admin rate limit.
+        $admin = function (string $method, string $path, \Closure $handler, ?string $permission) use ($adminAuth, $perAdmin): void {
+            $mw = [$adminAuth];
+            if ($permission !== null) {
+                $mw[] = new RequirePermissionMiddleware($permission);
+            }
+            $mw[] = $perAdmin;
+            $this->router->add($method, $path, $handler, $mw);
+        };
+
+        // Staff auth (no permission needed beyond a valid admin session)
+        $this->router->add('POST', '/api/v1/admin/auth/login', $adminController->login(...), [$adminLoginLimit]);
+        $this->router->add('POST', '/api/v1/admin/auth/refresh', $adminController->refresh(...), [$perIp('admin.refresh')]);
+        $admin('POST', '/api/v1/admin/auth/logout', $adminController->logout(...), null);
+        $admin('POST', '/api/v1/admin/auth/password', $adminController->changePassword(...), null);
+        $admin('GET', '/api/v1/admin/auth/me', $adminController->me(...), null);
+
+        // §5 Identity & KYC
+        $admin('GET', '/api/v1/admin/personal-identities', $membersController->listIdentities(...), 'identity.read');
+        $admin('GET', "/api/v1/admin/personal-identities/$uuid", $membersController->showIdentity(...), 'identity.read');
+        $admin('PATCH', "/api/v1/admin/personal-identities/$uuid/kyc", $membersController->setKyc(...), 'identity.kyc.approve');
+        $admin('PATCH', "/api/v1/admin/personal-identities/$uuid/status", $membersController->setStatus(...), 'identity.status.write');
+
+        // §6 Network & boards
+        $admin('GET', '/api/v1/admin/dashboard', $membersController->dashboard(...), 'dashboard.read');
+        $admin('GET', '/api/v1/admin/board-contributions', $membersController->listBcs(...), 'network.read');
+        $admin('GET', "/api/v1/admin/board-contributions/$uuid", $membersController->showBc(...), 'network.read');
+        $admin('POST', "/api/v1/admin/board-contributions/$uuid/force-advance", $membersController->forceAdvance(...), 'network.force_advance');
+        $admin('GET', '/api/v1/admin/matrices', $membersController->listMatrices(...), 'network.read');
+        $admin('GET', "/api/v1/admin/matrices/$uuid", $membersController->showMatrix(...), 'network.read');
+
+        // §7 Payouts & finance
+        $admin('GET', '/api/v1/admin/payouts', $adminController->listPayouts(...), 'payout.read');
+        $admin('POST', '/api/v1/admin/payouts/batch-run', $adminController->batchRun(...), 'payout.batch_run');
+        $admin('POST', "/api/v1/admin/payouts/$uuid/mark-paid", $adminController->markPaid(...), 'payout.mark_paid');
+        // One route for all report types; ReportService checks report.finance / report.risk / report.security per type.
+        $admin('GET', '/api/v1/admin/reports/{type:[a-z]+}', $adminController->report(...), null);
+
+        // §8 Risk, benefits & security
+        $admin('GET', '/api/v1/admin/risk-fund', $operationsController->riskFund(...), 'risk.read');
+        $admin('POST', '/api/v1/admin/risk-fund/allocate', $operationsController->allocate(...), 'risk.write');
+        $admin('GET', '/api/v1/admin/risk-claims', $operationsController->riskClaims(...), 'risk.read');
+        $admin('PATCH', "/api/v1/admin/risk-claims/$uuid", $operationsController->updateRiskClaim(...), 'risk.write');
+        $admin('GET', '/api/v1/admin/benefits', $operationsController->benefits(...), 'benefit.read');
+        $admin('POST', '/api/v1/admin/benefits', $operationsController->createBenefit(...), 'benefit.write');
+        $admin('GET', '/api/v1/admin/benefit-claims', $operationsController->benefitClaims(...), 'benefit.read');
+        $admin('PATCH', "/api/v1/admin/benefit-claims/$uuid", $operationsController->updateBenefitClaim(...), 'benefit.write');
+        $admin('GET', '/api/v1/admin/security-incidents', $operationsController->incidents(...), 'security.read');
+        $admin('POST', '/api/v1/admin/security-incidents', $operationsController->createIncident(...), 'security.write');
+        $admin('PATCH', "/api/v1/admin/security-incidents/$uuid", $operationsController->updateIncident(...), 'security.write');
+
+        // Teams (Admin Web PRD §2.3, §10)
+        $admin('GET', '/api/v1/admin/staff-users', $systemAdminController->listStaff(...), 'staff.read');
+        $admin('POST', '/api/v1/admin/staff-users', $systemAdminController->inviteStaff(...), 'staff.write');
+        $admin('GET', "/api/v1/admin/staff-users/$uuid", $systemAdminController->showStaff(...), 'staff.read');
+        $admin('PATCH', "/api/v1/admin/staff-users/$uuid", $systemAdminController->updateStaff(...), 'staff.write');
+        $admin('POST', "/api/v1/admin/staff-users/$uuid/reset-password", $systemAdminController->resetStaffPassword(...), 'staff.write');
+        $admin('GET', '/api/v1/admin/roles', $systemAdminController->roles(...), 'role.read');
+
+        // System (§9, Admin Web §11)
+        $admin('GET', '/api/v1/admin/audit-logs', $systemAdminController->auditLogs(...), 'audit.read');
+        $admin('GET', '/api/v1/admin/settings', $systemAdminController->listSettings(...), 'settings.read');
+        $admin('PATCH', '/api/v1/admin/settings/{key:[A-Za-z0-9_]{1,100}}', $systemAdminController->updateSetting(...), 'settings.write');
+        $admin('GET', '/api/v1/health/queue', $systemAdminController->queueHealth(...), 'system.health_queue');
+
+        // Public: health + dev-only Swagger UI (Phase 5)
+        $system = new SystemController($pdo, $responder, $clock, $queueMode, dirname(__DIR__, 2) . '/openapi/openapi.yaml',
+            $config->bool('DOCS_ENABLED', !$config->isProduction()));
+        $this->router->add('GET', '/api/v1/health', $system->health(...), []);   // no DB-backed limiter: must answer 503 when the DB is down
+        $this->router->add('GET', '/api/docs', $system->docs(...), []);
+        $this->router->add('GET', '/api/docs/openapi.yaml', $system->openApi(...), []);
+        $this->router->add('GET', '/api/docs/swagger-init.js', $system->swaggerInit(...), []);
 
         $this->pipeline = new Pipeline([
             new RequestIdMiddleware(),

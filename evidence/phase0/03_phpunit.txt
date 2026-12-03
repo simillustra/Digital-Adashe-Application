@@ -1,0 +1,91 @@
+# 2026-12-02T23:17Z · Windows NT 10.0 · PHP 8.2.9
+
+$ vendor/bin/phpunit --version
+PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+
+
+$ vendor/bin/phpunit --testsuite Unit --testdox
+exit 0
+PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.2.9
+Configuration: C:\laragon\www\digital-adashe.io\backend\phpunit.xml
+
+......................................................            54 / 54 (100%)
+
+Time: 00:00.906, Memory: 10.00 MB
+
+Auth Validator (Adashe\Tests\Unit\Auth\AuthValidator)
+ ✔ Normalises input
+ ✔ Phone must be international format
+ ✔ Gov id type follows schema prd
+ ✔ Password length bounds
+ ✔ Non string values are rejected not coerced
+ ✔ Login refresh forgot reset require their fields
+
+Foundation Smoke (Adashe\Tests\Unit\FoundationSmoke)
+ ✔ Php version is at least 83
+ ✔ Required extensions are loaded
+ ✔ Monorepo folders exist
+ ✔ Backend source layers exist
+ ✔ Test suite folders exist
+ ✔ Composer requires php 83
+ ✔ Env example declares required keys
+ ✔ Env example holds no real secrets
+ ✔ Gitignore protects secrets and dependencies
+
+Jwt Service (Adashe\Tests\Unit\Security\JwtService)
+ ✔ Issues hs 256 token with expected claims
+ ✔ Parses valid token
+ ✔ Rejects expired token
+ ✔ Rejects token from the future
+ ✔ Rejects wrong key issuer audience
+ ✔ Rejects alg none and tampering
+ ✔ Refuses short secret
+
+Notification Service (Adashe\Tests\Unit\Notifications\NotificationService)
+ ✔ Routes to the matching enabled adapter only
+ ✔ Disabled or missing adapter fails gracefully
+ ✔ Adapter hard failure becomes a failed result
+ ✔ Send many fans out
+
+Password Hasher (Adashe\Tests\Unit\Security\PasswordHasher)
+ ✔ Uses argon 2id
+ ✔ Salts every hash
+ ✔ Flags rehash when cost changes or algorithm is weaker
+ ✔ Default cost is at least owasp minimum
+
+Php Mail Adapter (Adashe\Tests\Unit\Notifications\PhpMailAdapter)
+ ✔ Channel is email
+ ✔ Sends inline html with prd headers
+ ✔ Mail failure is reported not thrown
+ ✔ Blocks recipient header injection
+ ✔ Strips newlines from subject
+
+Placement Policy (Adashe\Tests\Unit\Domain\PlacementPolicy)
+ ✔ Places under referrer left then right
+ ✔ Spills breadth first leftmost once referrer is full
+ ✔ Spill stays inside the referrers subtree
+ ✔ Depth below referrer is reported
+ ✔ Never directly under the same person
+ ✔ Never beside the same person
+ ✔ Different person must intervene otherwise no slot
+ ✔ Referrer owned by same person is skipped but subtree searched
+ ✔ Loads one query per level
+ ✔ Referral codes are ten unambiguous characters
+
+Rate Limiter And Config (Adashe\Tests\Unit\Infrastructure\RateLimiterAndConfig)
+ ✔ Fixed window allows limit then blocks until next window
+ ✔ Config refuses short jwt secret
+ ✔ Config refuses placeholder secret in production
+ ✔ Missing required value throws and optional allows empty
+
+Template Contract (Adashe\Tests\Unit\Notifications\TemplateContract)
+ ✔ Every template renders a complete inline html document
+ ✔ Every template escapes user data
+ ✔ Reset url cannot break out of the href attribute
+ ✔ Rejects unknown and traversal keys
+ ✔ Missing data fails loudly
+
+OK (54 tests, 2225 assertions)
+

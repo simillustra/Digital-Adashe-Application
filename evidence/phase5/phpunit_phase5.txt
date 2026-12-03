@@ -1,0 +1,71 @@
+# Phase 5 PHPUnit log (sandbox) — 2026-12-03T12:17Z — PHP 8.3.6 — PHPUnit 9.6 (your machine: PHPUnit 11 via composer evidence:phase5)
+
+PHPUnit 9.6.17 by Sebastian Bergmann and contributors.
+
+Admin Identity Api (Adashe\Tests\Integration\Http\AdminIdentityApi)
+ ✔ List filters search and kyc queue order
+ ✔ Detail shows bank details and next of kin but no secrets
+ ✔ Verify kyc sends kyc verified and is audited
+ ✔ Reject kyc requires reason and sends kyc rejected
+ ✔ Suspend revokes sessions and blocks login then reactivate
+
+Admin Network Api (Adashe\Tests\Integration\Http\AdminNetworkApi)
+ ✔ Dashboard matches the database
+ ✔ Board contribution list filters and detail
+ ✔ Matrices list and detail
+ ✔ Force advance requires reason and next level and is audited
+ ✔ Force advance without referral pays nothing at l 2
+
+Admin Operations Api (Adashe\Tests\Integration\Http\AdminOperationsApi)
+ ✔ Risk fund allocate and claim workflow pays from the fund
+ ✔ Risk fund cannot go negative
+ ✔ Benefits catalogue and claim workflow with stock and notification
+ ✔ Security incidents create assign resolve and critical alert
+
+Admin Payout Api (Adashe\Tests\Integration\Http\AdminPayoutApi)
+ ✔ Admin login returns token and is audited
+ ✔ Admin login failures
+ ✔ Admin login is rate limited
+ ✔ Admin tokens and member tokens are not interchangeable
+ ✔ Revoked session or deactivated admin is rejected immediately
+ ✔ Role matrix
+ ✔ Batch run contract audit and idempotency
+ ✔ Mark paid audits admin and sends payout credited
+ ✔ Payout amounts per level are exactly the prd values
+ ✔ Sweep recovers advances when the progression job did not run
+ ✔ Organic bc does not trigger the engine but referrals do
+
+Admin System Api (Adashe\Tests\Integration\Http\AdminSystemApi)
+ ✔ Admin refresh rotates and reuse revokes the session
+ ✔ Admin logout and me
+ ✔ Invite staff must change password then works
+ ✔ Role change and deactivation take effect immediately
+ ✔ Last active super admin cannot be deactivated or demoted
+ ✔ Reset staff password forces change
+ ✔ Roles matrix is readable by ceo only for reading
+ ✔ Audit log filters pagination and audited csv export
+ ✔ Csv cells cannot run as spreadsheet formulas
+ ✔ Settings money keys are locked others audited
+ ✔ Health is public and queue health is super admin only
+
+Idor (Adashe\Tests\Integration\Http\Idor)
+ ✔ Member a cannot read member bs board contribution
+ ✔ Member cannot read another members identity or payouts through admin routes
+ ✔ Bc uuids are not guessable
+
+Open Api Contract (Adashe\Tests\Integration\Http\OpenApiContract)
+ ✔ Every api route is documented and every operation is routed
+ ✔ Every admin operation documents its permission and admin security
+ ✔ Swagger ui and contract are served in dev
+ ✔ Docs are hidden in production
+
+Role Matrix (Adashe\Tests\Integration\Http\RoleMatrix)
+ ✔ Permission map is exactly the prd matrix
+ ✔ Every admin route is protected by a permission or is session only
+ ✔ Every role on every admin route
+ ✔ Reports are permission checked per type
+ ✔ Member cannot mark paid or change kyc
+
+Time: 00:03, Memory: 14.00 MB
+
+OK (48 tests, 1257 assertions)

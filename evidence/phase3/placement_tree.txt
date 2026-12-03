@@ -1,0 +1,14 @@
+# Phase 3 placement evidence — tree under Ada's root BC (PKN9EK9YDP)
+# Rule: under the referrer while it has < 2 children, then leftmost open slot breadth-first;
+#       never directly under / beside a BC of the same person.
+
+ROOT Ada Referrer [PKN9EK9YDP] TotalPartnersUnder=6 HasReferred=1
+    L: Chi Referred [SSPQRK72PD] TotalPartnersUnder=2 HasReferred=0
+        L: Efe Spill [K7CC8KMDZH] TotalPartnersUnder=0 HasReferred=0
+        R: Femi Spill [MZP3233EM9] TotalPartnersUnder=0 HasReferred=0
+    R: Dayo Spill [TR2ESPBAA8] TotalPartnersUnder=2 HasReferred=0
+        L: Gbenga Spill [UGVVVUHVRS] TotalPartnersUnder=0 HasReferred=0
+        R: Halima Spill [3KZ2SN2HGU] TotalPartnersUnder=0 HasReferred=0
+
+referral_event rows with ReferrerBcId = root: 6
+audit_log (last 10 min): {"BC_CREATED":7,"BC_PLACED":6}

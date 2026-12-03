@@ -13,11 +13,13 @@ final class SecurityHeadersMiddleware implements MiddlewareInterface
 {
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        return $handler->handle($request)
+        $response = $handler->handle($request)
             ->withHeader('X-Content-Type-Options', 'nosniff')
             ->withHeader('X-Frame-Options', 'DENY')
             ->withHeader('Referrer-Policy', 'no-referrer')
-            ->withHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'")
             ->withHeader('Cache-Control', 'no-store');
+        // The dev-only Swagger UI page sets its own (still strict) policy; everything else gets the API one.
+        return $response->hasHeader('Content-Security-Policy') ? $response
+            : $response->withHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
     }
 }

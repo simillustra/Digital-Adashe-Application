@@ -1,0 +1,25 @@
+# 2026-12-02T23:17Z · Windows NT 10.0 · PHP 8.2.9
+
+$ php -v
+PHP 8.2.9 (cli) (built: Sep  1 2023 13:03:35) (ZTS Visual C++ 2019 x64)
+Copyright (c) The PHP Group
+Zend Engine v4.2.9, Copyright (c) Zend Technologies
+
+$ composer --version
+Composer version 2.9.4 2026-01-22 14:08:50
+PHP version 8.2.9 (C:\laragon\bin\php\php-8.2.9-Win32-vs16-x64\php.exe)
+Run the "diagnose" command to get more detailed diagnostics output.
+
+$ composer validate --no-check-publish
+exit 0
+./composer.json is valid
+
+$ composer install --no-interaction --no-progress
+exit 0
+Installing dependencies from lock file (including require-dev)
+Verifying lock file contents can be installed on current platform.
+Nothing to install, update or remove
+Generating autoload files
+27 packages you are using are looking for funding.
+Use the `composer fund` command to find out more!
+

@@ -1,0 +1,4020 @@
+# =============================================================================
+# Digital Adashe Cooperative API — v1.0.0 (OpenAPI 3.1)
+#
+# THE single contract for every /api/v1 route (Phase 5). FROZEN at git tag api-v1.0:
+# from now on only ADDITIVE changes (new paths, new optional fields, new enum values
+# documented as such). Never rename, remove or retype a field, path or status code.
+#
+# Swagger UI (dev): http://localhost:8080/api/docs
+# Parity test: tests/Integration/Http/OpenApiContractTest.php (routes ⇄ paths, both ways)
+# =============================================================================
+openapi: 3.1.0
+info:
+  title: Digital Adashe Cooperative API
+  version: 1.0.0
+  summary: API-first backend for the Digital Adashe Cooperative (members, board contributions, payouts, admin).
+  description: |
+    Single OpenAPI 3.1 contract for the Digital Adashe Cooperative backend (PRDs: Backend API-First, Detailed API Endpoints v1.1,
+    Admin Web, Full Database Schema). **Frozen at `api-v1.0`: additive changes only.**
+
+    ## Conventions
+    * JSON only. Tables snake_case; every JSON field PascalCase (Database Schema PRD). Query parameters snake_case as in the PRD.
+    * Success: `{ "data": … }`; collections `{ "data": [ … ], "meta": { "page", "per_page", "total", "total_pages" } }` (`per_page` ≤ 100).
+    * Errors: `{ "error": { "code", "message", "details" } }` with codes VALIDATION_ERROR, UNAUTHENTICATED, FORBIDDEN,
+      PASSWORD_CHANGE_REQUIRED, NOT_FOUND, METHOD_NOT_ALLOWED, CONFLICT, BUSINESS_RULE_VIOLATION, RATE_LIMITED, INTERNAL_ERROR, SERVICE_UNAVAILABLE.
+    * Money is DECIMAL(15,2) in the database and a JSON number with two decimals here. Amounts are fixed by the PRD:
+      contribution 5000; L2 referral bonus 1250 **only if HasReferred = 1**; L3 7500, L4 5000, L5 15000, L6 12500, L7 62500, L8 62500;
+      L9 gross 375000 → reinsertion fee 5000 → net wallet credit 370000.
+    * Resource ids in paths are UUIDs (`{uuid}`); admin list items also carry the numeric `Id` the PRD examples show.
+    * Every response carries `X-Request-Id`. Every state-changing action writes `audit_log`.
+
+    ## Authentication
+    * **Members** — `BearerAuth`: access JWT 15 min + refresh token 30 days, single use (rotated on every refresh; reuse revokes the session).
+    * **Staff** — `AdminBearerAuth`: same lifetimes, separate audience (`digital-adashe-admin`). Member tokens never work on
+      `/api/v1/admin/*` and staff tokens never work on member routes.
+    * **RBAC** — every admin route requires one permission; roles are bundles of permissions (see `GET /api/v1/admin/roles`
+      and each operation's description). Missing permission → 403. The role is re-read from the database on every request.
+    * Rate limits: auth endpoints 10/min per IP (+ per phone/email); authenticated endpoints 120/min per member or staff user.
+servers:
+- url: /
+  description: Same host that serves this document (Swagger UI at /api/docs)
+- url: http://localhost:8080
+  description: Local development (composer serve)
+tags:
+- name: Auth
+- name: Board Contributions
+- name: Admin Auth
+  description: Staff login, token refresh, logout, password, me
+- name: Admin Identity & KYC
+  description: Detailed Endpoints PRD §5
+- name: Admin Network & Boards
+  description: Detailed Endpoints PRD §6
+- name: Admin Payouts & Finance
+  description: Detailed Endpoints PRD §7
+- name: Admin Risk, Benefits & Security
+  description: Detailed Endpoints PRD §8
+- name: Admin Teams
+  description: Admin Web PRD §2.3, §10 — staff users and roles
+- name: Admin System
+  description: Audit log and settings
+- name: System
+  description: Health
+security:
+- BearerAuth: []
+paths:
+  /api/v1/auth/register:
+    post:
+      tags:
+      - Auth
+      operationId: authRegister
+      summary: Create a Personal Identity
+      description: |
+        Creates a Personal Identity with `KycStatus = PENDING` and returns tokens only after the insert succeeds.
+        `KycStatus` / `AccountStatus` in the body are ignored — only an admin can change KYC (Phase 5).
+        Sends `auth.welcome` email when `Email` is given. Writes `audit_log` (MEMBER_REGISTERED).
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              FullName: Adaobi Okonkwo
+              Phone: '+2348012345678'
+              Email: adaobi@example.com
+              GovIdType: NIN
+              GovIdNumber: '12345678901'
+              Password: SecurePass1!
+              PasswordConfirmation: SecurePass1!
+              NextOfKinName: Chinedu Okonkwo
+              NextOfKinPhone: '+2348098765432'
+      responses:
+        '201':
+          description: Created
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RegisterResult'
+        '400':
+          $ref: '#/components/responses/MalformedJson'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/v1/auth/login:
+    post:
+      tags:
+      - Auth
+      operationId: authLogin
+      summary: Log in with phone and password
+      description: |
+        Wrong password and unknown phone return the same `401` (no account enumeration).
+        `403` (SUSPENDED / CLOSED) is only returned after the password is proven.
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              Phone: '+2348012345678'
+              Password: SecurePass1!
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/LoginResult'
+        '400':
+          $ref: '#/components/responses/MalformedJson'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/v1/auth/refresh:
+    post:
+      tags:
+      - Auth
+      operationId: authRefresh
+      summary: Exchange a refresh token for a new token pair (rotation)
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - RefreshToken
+              properties:
+                RefreshToken:
+                  type: string
+                  maxLength: 256
+      responses:
+        '200':
+          description: New token pair. The submitted refresh token is now spent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TokenPair'
+        '400':
+          $ref: '#/components/responses/MalformedJson'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/v1/auth/logout:
+    post:
+      tags:
+      - Auth
+      operationId: authLogout
+      summary: End the current session
+      description: Revokes the session of the presented access token — its refresh token and the access token itself stop
+        working.
+      security:
+      - BearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '204':
+          description: No Content
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/v1/auth/password/forgot:
+    post:
+      tags:
+      - Auth
+      operationId: authPasswordForgot
+      summary: Request a password reset link
+      description: |
+        Always `200` with the same message, whether or not the account exists.
+        If it exists, is ACTIVE and has an email, a single-use token (60 minutes) is emailed
+        via `auth.password_reset` as `<PASSWORD_RESET_URL>#token=<token>`.
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - Phone
+              properties:
+                Phone:
+                  $ref: '#/components/schemas/Phone'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageEnvelope'
+              example:
+                data:
+                  Message: If the account exists
+                  a reset link has been sent.: null
+        '400':
+          $ref: '#/components/responses/MalformedJson'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/v1/auth/password/reset:
+    post:
+      tags:
+      - Auth
+      operationId: authPasswordReset
+      summary: Set a new password with the emailed token
+      description: Token is single-use. On success every session of the member is revoked.
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - Token
+              - Password
+              - PasswordConfirmation
+              properties:
+                Token:
+                  type: string
+                  maxLength: 256
+                Password:
+                  $ref: '#/components/schemas/Password'
+                PasswordConfirmation:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageEnvelope'
+              example:
+                data:
+                  Message: Password updated successfully.
+        '400':
+          $ref: '#/components/responses/MalformedJson'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/v1/auth/me:
+    get:
+      tags:
+      - Auth
+      operationId: authMe
+      summary: The authenticated Personal Identity
+      security:
+      - BearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Me'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/v1/board-contributions:
+    post:
+      tags:
+      - Board Contributions
+      operationId: boardContributionCreate
+      summary: Create (and activate) a Board Contribution
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBoardContributionRequest'
+            examples:
+              transfer:
+                value:
+                  PaymentMethod: BANK_TRANSFER
+                  PaymentReference: TRX-998877
+                  ReferralCode: A1B2C3D4E5
+              cashNoReferral:
+                value:
+                  PaymentMethod: CASH
+      responses:
+        '201':
+          description: Created. On an idempotent replay the same body is returned with header Idempotent-Replayed = true.
+          headers:
+            Idempotent-Replayed:
+              description: Present (value `true`) only when this response is a replay of an earlier request with the same
+                Idempotency-Key.
+              schema:
+                type: string
+                const: 'true'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BoardContributionCreated'
+        '400':
+          $ref: '#/components/responses/BcMalformedJson'
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '403':
+          $ref: '#/components/responses/KycRequired'
+        '409':
+          $ref: '#/components/responses/BcConflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/BcRateLimited'
+        '503':
+          $ref: '#/components/responses/Busy'
+  /api/v1/board-contributions/{uuid}:
+    get:
+      tags:
+      - Board Contributions
+      operationId: boardContributionShow
+      summary: One of my Board Contributions
+      description: Another member's BC is reported as `404` (not `403`) so BC ids cannot be probed.
+      parameters:
+      - $ref: '#/components/parameters/BcUuid'
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BoardContribution'
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/BcRateLimited'
+  /api/v1/board-contributions/{uuid}/status:
+    get:
+      tags:
+      - Board Contributions
+      operationId: boardContributionStatus
+      summary: Contribution status + reinsertion status in one call (REQ-API-BC-02)
+      parameters:
+      - $ref: '#/components/parameters/BcUuid'
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BoardContributionStatus'
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/BcRateLimited'
+  /api/v1/me/board-contributions:
+    get:
+      tags:
+      - Board Contributions
+      operationId: meBoardContributions
+      summary: All Board Contributions of the authenticated member (newest first)
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/BcStatus'
+        description: Case-insensitive.
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: per_page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BoardContributionListItem'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/BcRateLimited'
+  /api/v1/admin/auth/login:
+    post:
+      tags:
+      - Admin Auth
+      operationId: adminLogin
+      summary: Staff login
+      description: |
+        Not specified by any PRD (added in Phase 4 so the admin routes can be protected — PHASE4_NOTES §5).
+        Returns a 15-minute admin access token (audience `digital-adashe-admin`) and a 30-day single-use refresh token.
+        Rate limited per IP and per Email (10/min). Every attempt is audited (ADMIN_LOGIN_SUCCEEDED / ADMIN_LOGIN_FAILED).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - Email
+              - Password
+              properties:
+                Email:
+                  type: string
+                  format: email
+                  maxLength: 150
+                Password:
+                  type: string
+                  maxLength: 128
+      responses:
+        '200':
+          description: Logged in.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - AccessToken
+                    - RefreshToken
+                    - ExpiresIn
+                    - AdminUser
+                    properties:
+                      AccessToken:
+                        type: string
+                      RefreshToken:
+                        type: string
+                      ExpiresIn:
+                        type: integer
+                        example: 900
+                      AdminUser:
+                        type: object
+                        properties:
+                          Uuid:
+                            type: string
+                            format: uuid
+                          FullName:
+                            type: string
+                          Role:
+                            $ref: '#/components/schemas/AdminRole'
+                          MustChangePassword:
+                            type: boolean
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/v1/admin/auth/refresh:
+    post:
+      tags:
+      - Admin Auth
+      operationId: adminRefresh
+      summary: Rotate the staff token pair
+      description: Single use. Presenting an already-used refresh token revokes the whole admin session.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - RefreshToken
+              properties:
+                RefreshToken:
+                  type: string
+      responses:
+        '200':
+          description: New pair.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TokenPair'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/v1/admin/auth/logout:
+    post:
+      tags:
+      - Admin Auth
+      operationId: adminLogout
+      summary: Revoke the current admin session
+      security:
+      - AdminBearerAuth: []
+      responses:
+        '204':
+          description: Logged out.
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+  /api/v1/admin/auth/password:
+    post:
+      tags:
+      - Admin Auth
+      operationId: adminChangePassword
+      summary: Change own password (required first when MustChangePassword is true)
+      description: Clears MustChangePassword and revokes the staff member's other sessions. New password 12–128 characters.
+      security:
+      - AdminBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - CurrentPassword
+              - Password
+              - PasswordConfirmation
+              properties:
+                CurrentPassword:
+                  type: string
+                Password:
+                  type: string
+                  minLength: 12
+                  maxLength: 128
+                PasswordConfirmation:
+                  type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/admin/auth/me:
+    get:
+      tags:
+      - Admin Auth
+      operationId: adminMe
+      summary: Current staff member with effective permissions
+      security:
+      - AdminBearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      Uuid:
+                        type: string
+                        format: uuid
+                      FullName:
+                        type: string
+                      Email:
+                        type: string
+                      Phone:
+                        type:
+                        - string
+                        - 'null'
+                      Role:
+                        $ref: '#/components/schemas/AdminRole'
+                      MustChangePassword:
+                        type: boolean
+                      LastLoginAt:
+                        type:
+                        - string
+                        - 'null'
+                        format: date-time
+                      Permissions:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Permission'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+  /api/v1/admin/personal-identities:
+    get:
+      tags:
+      - Admin Identity & KYC
+      operationId: adminListIdentities
+      summary: List personal identities (KYC queue = kyc_status=PENDING, oldest first)
+      description: Permission `identity.read` — SUPER_ADMIN, CEO, IDENTITY_OFFICER.
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - name: kyc_status
+        in: query
+        schema:
+          $ref: '#/components/schemas/KycStatus'
+      - name: account_status
+        in: query
+        schema:
+          $ref: '#/components/schemas/AccountStatus'
+      - name: search
+        in: query
+        description: Name or phone contains
+        schema:
+          type: string
+          maxLength: 100
+      - $ref: '#/components/parameters/From'
+      - $ref: '#/components/parameters/To'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminIdentityListItem'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/admin/personal-identities/{uuid}:
+    get:
+      tags:
+      - Admin Identity & KYC
+      operationId: adminShowIdentity
+      summary: Full identity record incl. bank details, next-of-kin, BCs, recent wallet transactions and notifications
+      description: Permission `identity.read`.
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/Uuid'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminIdentityDetail'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/admin/personal-identities/{uuid}/kyc:
+    patch:
+      tags:
+      - Admin Identity & KYC
+      operationId: adminSetKyc
+      summary: Approve or reject KYC
+      description: |
+        Permission `identity.kyc.approve` — SUPER_ADMIN, CEO, IDENTITY_OFFICER.
+        Allowed: PENDING → VERIFIED | REJECTED, REJECTED → VERIFIED. Queues `kyc.verified` / `kyc.rejected`. Audited (KYC_VERIFIED / KYC_REJECTED).
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - KycStatus
+              properties:
+                KycStatus:
+                  type: string
+                  enum:
+                  - VERIFIED
+                  - REJECTED
+                Reason:
+                  type: string
+                  maxLength: 500
+                  description: Required when REJECTED (3–500 characters).
+            example:
+              KycStatus: REJECTED
+              Reason: ID photo unreadable
+      responses:
+        '200':
+          $ref: '#/components/responses/IdentitySummary'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/BusinessRule'
+  /api/v1/admin/personal-identities/{uuid}/status:
+    patch:
+      tags:
+      - Admin Identity & KYC
+      operationId: adminSetAccountStatus
+      summary: Suspend, close or re-activate a member account
+      description: |
+        Permission `identity.status.write`. ACTIVE ⇄ SUSPENDED, ACTIVE | SUSPENDED → CLOSED (final).
+        Suspending or closing revokes all the member's sessions immediately. Reason required. Audited (ACCOUNT_STATUS_CHANGED).
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - AccountStatus
+              - Reason
+              properties:
+                AccountStatus:
+                  $ref: '#/components/schemas/AccountStatus'
+                Reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+            example:
+              AccountStatus: SUSPENDED
+              Reason: Suspicious activity
+      responses:
+        '200':
+          $ref: '#/components/responses/IdentitySummary'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/BusinessRule'
+  /api/v1/admin/dashboard:
+    get:
+      tags:
+      - Admin Network & Boards
+      operationId: adminDashboard
+      summary: Operational KPIs (+ action-required counts and the last 10 audit events)
+      description: Permission `dashboard.read` — SUPER_ADMIN, CEO, NETWORK_ADMIN, TREASURER. PendingPayouts = net of CALCULATED
+        + READY.
+      security:
+      - AdminBearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Dashboard'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+  /api/v1/admin/board-contributions:
+    get:
+      tags:
+      - Admin Network & Boards
+      operationId: adminListBoardContributions
+      summary: List board contributions
+      description: Permission `network.read` — SUPER_ADMIN, CEO, NETWORK_ADMIN.
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - name: level
+        in: query
+        schema:
+          $ref: '#/components/schemas/Level'
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/BcStatus'
+      - name: personal_identity_id
+        in: query
+        description: Personal identity Id or Uuid
+        schema:
+          type: string
+      - name: search
+        in: query
+        description: Referral code or member name contains
+        schema:
+          type: string
+          maxLength: 50
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminBcListItem'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/admin/board-contributions/{uuid}:
+    get:
+      tags:
+      - Admin Network & Boards
+      operationId: adminShowBoardContribution
+      summary: Board contribution detail — tree (2 generations), payouts, reinsertions, audit history
+      description: Permission `network.read`.
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/Uuid'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminBcDetail'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/admin/board-contributions/{uuid}/force-advance:
+    post:
+      tags:
+      - Admin Network & Boards
+      operationId: adminForceAdvance
+      summary: Manual level advance (one level), reason mandatory
+      description: |
+        Permission `network.force_advance` — **SUPER_ADMIN or NETWORK_ADMIN only**.
+        NewLevel must be the next level; runs `sp_AdvanceBoardLevel` (PRD payout for that level, L2 only if HasReferred = 1),
+        and reinsertion when NewLevel is L9. Writes audit_log FORCE_ADVANCED (ActorType ADMIN, full before/after + Reason).
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - NewLevel
+              - Reason
+              properties:
+                NewLevel:
+                  type: string
+                  enum:
+                  - L2
+                  - L3
+                  - L4
+                  - L5
+                  - L6
+                  - L7
+                  - L8
+                  - L9
+                Reason:
+                  type: string
+                  minLength: 10
+                  maxLength: 500
+            example:
+              NewLevel: L4
+              Reason: 'Manual correction after support ticket #4421'
+      responses:
+        '200':
+          description: Advanced.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    allOf:
+                    - $ref: '#/components/schemas/AdminBcListItem'
+                    - type: object
+                      properties:
+                        PreviousLevel:
+                          $ref: '#/components/schemas/Level'
+                        Payout:
+                          type:
+                          - object
+                          - 'null'
+                          properties:
+                            GrossAmount:
+                              $ref: '#/components/schemas/Money'
+                            NetAmount:
+                              $ref: '#/components/schemas/Money'
+                            Status:
+                              type: string
+                              const: CALCULATED
+                        Reason:
+                          type: string
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/BusinessRule'
+        '503':
+          $ref: '#/components/responses/Busy'
+  /api/v1/admin/matrices:
+    get:
+      tags:
+      - Admin Network & Boards
+      operationId: adminListMatrices
+      summary: List board matrices
+      description: |
+        Permission `network.read`. board_matrix rows are created by board splits (REQ-BP-003), which are not
+        implemented yet — the list is empty until they are (PHASE5_NOTES §6).
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - name: board_type
+        in: query
+        schema:
+          type: string
+          enum:
+          - Bronze
+          - Silver
+          - Gold
+          - Platinum
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - OPEN
+          - COMPLETED
+          - SPLIT
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Matrix'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/admin/matrices/{uuid}:
+    get:
+      tags:
+      - Admin Network & Boards
+      operationId: adminShowMatrix
+      summary: Matrix with its tree (log2(MatrixSize) generations under the root)
+      description: Permission `network.read`.
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/Uuid'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    allOf:
+                    - $ref: '#/components/schemas/Matrix'
+                    - type: object
+                      properties:
+                        ParentMatrixUuid:
+                          type:
+                          - string
+                          - 'null'
+                          format: uuid
+                        CompletedAt:
+                          type:
+                          - string
+                          - 'null'
+                          format: date-time
+                        Tree:
+                          $ref: '#/components/schemas/TreeNode'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/admin/payouts:
+    get:
+      tags:
+      - Admin Payouts & Finance
+      operationId: adminListPayouts
+      summary: List payouts
+      description: Permission `payout.read` — SUPER_ADMIN, CEO, TREASURER.
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - CALCULATED
+          - READY
+          - PAID
+          - FAILED
+      - name: level
+        in: query
+        schema:
+          type: string
+          enum:
+          - L2
+          - L3
+          - L4
+          - L5
+          - L6
+          - L7
+          - L8
+          - L9
+      - $ref: '#/components/parameters/From'
+      - $ref: '#/components/parameters/To'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      allOf:
+                      - $ref: '#/components/schemas/Payout'
+                      - type: object
+                        properties:
+                          MemberName:
+                            type: string
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/admin/payouts/batch-run:
+    post:
+      tags:
+      - Admin Payouts & Finance
+      operationId: adminPayoutBatchRun
+      summary: Move all CALCULATED payouts (except L9) to READY
+      description: Permission `payout.batch_run` — "Only TREASURER / SUPER_ADMIN / CEO". Running it again moves nothing. Audited
+        (PAYOUT_BATCH_RUN).
+      security:
+      - AdminBearerAuth: []
+      responses:
+        '200':
+          description: Batch result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - MovedToReady
+                    - TotalNetAmount
+                    properties:
+                      MovedToReady:
+                        type: integer
+                        example: 128
+                      TotalNetAmount:
+                        $ref: '#/components/schemas/Money'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+  /api/v1/admin/payouts/{uuid}/mark-paid:
+    post:
+      tags:
+      - Admin Payouts & Finance
+      operationId: adminPayoutMarkPaid
+      summary: Mark a READY payout PAID and credit the member wallet
+      description: |
+        Permission `payout.mark_paid` — TREASURER, SUPER_ADMIN (PHASE5_NOTES §3). Calls `sp_RecordPayoutPaid`, audits PAYOUT_MARKED_PAID, queues `payout.credited`.
+        READY → 200 (credited once). PAID + same PaymentReference → 200 with `Idempotent-Replayed: true`, no credit.
+        PAID + another reference → 409. CALCULATED / FAILED / any L9 → 422 BUSINESS_RULE_VIOLATION.
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - PaymentReference
+              properties:
+                PaymentReference:
+                  type: string
+                  pattern: ^[A-Za-z0-9][A-Za-z0-9 ._/\-]{2,99}$
+                  example: BANK-REF-20261015-001
+      responses:
+        '200':
+          description: Paid (or safe replay).
+          headers:
+            Idempotent-Replayed:
+              description: Present (`true`) when the payout was already PAID with this PaymentReference.
+              schema:
+                type: string
+                const: 'true'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Payout'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AdminConflict'
+        '422':
+          $ref: '#/components/responses/BusinessRule'
+  /api/v1/admin/reports/{type}:
+    get:
+      tags:
+      - Admin Payouts & Finance
+      operationId: adminReport
+      summary: Standard reports (JSON or CSV)
+      description: |
+        Permission by type: contributions / payouts / reinsertions / referrals → `report.finance` (SUPER_ADMIN, CEO, TREASURER);
+        risk → `report.risk` (+ RISK_MANAGER); security → `report.security` (SUPER_ADMIN, CEO).
+        Money values in Rows are exact decimal strings. At most 50 000 rows; Summary covers the whole range.
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - name: type
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - contributions
+          - payouts
+          - reinsertions
+          - referrals
+          - risk
+          - security
+      - $ref: '#/components/parameters/From'
+      - $ref: '#/components/parameters/To'
+      - name: format
+        in: query
+        schema:
+          type: string
+          enum:
+          - json
+          - csv
+          default: json
+      responses:
+        '200':
+          description: Report.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      Type:
+                        type: string
+                      From:
+                        type:
+                        - string
+                        - 'null'
+                        format: date
+                      To:
+                        type:
+                        - string
+                        - 'null'
+                        format: date
+                      Summary:
+                        type: object
+                        additionalProperties: true
+                      Rows:
+                        type: array
+                        items:
+                          type: object
+                          additionalProperties: true
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/admin/risk-fund:
+    get:
+      tags:
+      - Admin Risk, Benefits & Security
+      operationId: adminRiskFund
+      summary: Risk fund balance, totals and the last 20 movements
+      description: Permission `risk.read` — SUPER_ADMIN, CEO, RISK_MANAGER.
+      security:
+      - AdminBearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      CurrentBalance:
+                        $ref: '#/components/schemas/Money'
+                      TotalInflow:
+                        $ref: '#/components/schemas/Money'
+                      TotalOutflow:
+                        $ref: '#/components/schemas/Money'
+                      RecentMovements:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/RiskMovement'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+  /api/v1/admin/risk-fund/allocate:
+    post:
+      tags:
+      - Admin Risk, Benefits & Security
+      operationId: adminRiskFundAllocate
+      summary: Allocate surplus to the risk fund (INFLOW)
+      description: Permission `risk.write`. Runs `sp_AllocateSurplusToRiskFund`; audited.
+      security:
+      - AdminBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - Amount
+              - Description
+              properties:
+                Amount:
+                  $ref: '#/components/schemas/Money'
+                Description:
+                  type: string
+                  minLength: 3
+                  maxLength: 255
+            example:
+              Amount: 67000.0
+              Description: '10% of network #12 surplus'
+      responses:
+        '201':
+          description: Recorded.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RiskMovement'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/admin/risk-claims:
+    get:
+      tags:
+      - Admin Risk, Benefits & Security
+      operationId: adminListRiskClaims
+      summary: List risk claims
+      description: Permission `risk.read`.
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - SUBMITTED
+          - UNDER_REVIEW
+          - APPROVED
+          - REJECTED
+          - PAID
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RiskClaim'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/admin/risk-claims/{uuid}:
+    patch:
+      tags:
+      - Admin Risk, Benefits & Security
+      operationId: adminUpdateRiskClaim
+      summary: Move a risk claim through its workflow
+      description: |
+        Permission `risk.write`. SUBMITTED → UNDER_REVIEW → APPROVED | REJECTED, APPROVED → PAID.
+        APPROVED needs AmountApproved (≤ AmountRequested); REJECTED needs Notes. PAID writes a risk-fund OUTFLOW
+        (the fund cannot go below zero). Audited (RISK_CLAIM_<STATUS>).
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - Status
+              properties:
+                Status:
+                  type: string
+                  enum:
+                  - UNDER_REVIEW
+                  - APPROVED
+                  - REJECTED
+                  - PAID
+                AmountApproved:
+                  $ref: '#/components/schemas/Money'
+                Notes:
+                  type: string
+                  maxLength: 255
+            example:
+              Status: APPROVED
+              AmountApproved: 50000.0
+              Notes: Verified hardship — approved by committee
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RiskClaim'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/BusinessRule'
+  /api/v1/admin/benefits:
+    get:
+      tags:
+      - Admin Risk, Benefits & Security
+      operationId: adminListBenefits
+      summary: Benefits catalogue
+      description: Permission `benefit.read` — SUPER_ADMIN, CEO, MEMBER_WELFARE.
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - name: category
+        in: query
+        schema:
+          $ref: '#/components/schemas/BenefitCategory'
+      - name: is_active
+        in: query
+        schema:
+          type: boolean
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BenefitItem'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    post:
+      tags:
+      - Admin Risk, Benefits & Security
+      operationId: adminCreateBenefit
+      summary: Add a benefit to the catalogue
+      description: Permission `benefit.write` — SUPER_ADMIN, MEMBER_WELFARE. Audited (BENEFIT_ITEM_CREATED).
+      security:
+      - AdminBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - Name
+              - Category
+              properties:
+                Name:
+                  type: string
+                  minLength: 2
+                  maxLength: 150
+                Category:
+                  $ref: '#/components/schemas/BenefitCategory'
+                Description:
+                  type: string
+                  maxLength: 2000
+                UnitValue:
+                  $ref: '#/components/schemas/Money'
+                StockQuantity:
+                  type: integer
+                  minimum: 0
+                IsActive:
+                  type: boolean
+                  default: true
+            example:
+              Name: 50kg Rice Bag
+              Category: FOOD
+              Description: Premium long-grain rice
+              UnitValue: 45000.0
+              StockQuantity: 200
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BenefitItem'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/admin/benefit-claims:
+    get:
+      tags:
+      - Admin Risk, Benefits & Security
+      operationId: adminListBenefitClaims
+      summary: List benefit claims
+      description: Permission `benefit.read`.
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - SUBMITTED
+          - APPROVED
+          - FULFILLED
+          - REJECTED
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BenefitClaim'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/admin/benefit-claims/{uuid}:
+    patch:
+      tags:
+      - Admin Risk, Benefits & Security
+      operationId: adminUpdateBenefitClaim
+      summary: Approve, fulfil or reject a benefit claim
+      description: |
+        Permission `benefit.write`. SUBMITTED → APPROVED | REJECTED, APPROVED → FULFILLED | REJECTED.
+        FULFILLED takes the quantity out of stock. Notes required for REJECTED. Queues `benefit.claim_update`. Audited.
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - Status
+              properties:
+                Status:
+                  type: string
+                  enum:
+                  - APPROVED
+                  - FULFILLED
+                  - REJECTED
+                Notes:
+                  type: string
+                  maxLength: 255
+            example:
+              Status: FULFILLED
+              Notes: Collected at warehouse on 12 Oct
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BenefitClaim'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/BusinessRule'
+  /api/v1/admin/security-incidents:
+    get:
+      tags:
+      - Admin Risk, Benefits & Security
+      operationId: adminListIncidents
+      summary: List security incidents
+      description: Permission `security.read` — SUPER_ADMIN, CEO.
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/IncidentStatus'
+      - name: severity
+        in: query
+        schema:
+          $ref: '#/components/schemas/IncidentSeverity'
+      - name: category
+        in: query
+        schema:
+          $ref: '#/components/schemas/IncidentCategory'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SecurityIncident'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    post:
+      tags:
+      - Admin Risk, Benefits & Security
+      operationId: adminCreateIncident
+      summary: Report a security incident
+      description: Permission `security.write`. A CRITICAL incident queues `security.alert` to SECURITY_ALERT_EMAILS (if configured).
+        Audited.
+      security:
+      - AdminBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - Title
+              - Category
+              - Description
+              properties:
+                Title:
+                  type: string
+                  minLength: 3
+                  maxLength: 200
+                Category:
+                  $ref: '#/components/schemas/IncidentCategory'
+                Severity:
+                  $ref: '#/components/schemas/IncidentSeverity'
+                Description:
+                  type: string
+                  minLength: 3
+                  maxLength: 5000
+                AssignedTo:
+                  type: string
+                  maxLength: 100
+            example:
+              Title: Suspicious login spike from unknown ASN
+              Category: CYBER
+              Severity: HIGH
+              Description: '...'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SecurityIncident'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/admin/security-incidents/{uuid}:
+    patch:
+      tags:
+      - Admin Risk, Benefits & Security
+      operationId: adminUpdateIncident
+      summary: Assign, update status, resolve
+      description: |
+        Permission `security.write`. OPEN → INVESTIGATING | RESOLVED | CLOSED; INVESTIGATING → RESOLVED | CLOSED;
+        RESOLVED → INVESTIGATING | CLOSED; CLOSED is final. Audited (SECURITY_INCIDENT_UPDATED).
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                Status:
+                  $ref: '#/components/schemas/IncidentStatus'
+                Severity:
+                  $ref: '#/components/schemas/IncidentSeverity'
+                AssignedTo:
+                  type: string
+                  maxLength: 100
+                Description:
+                  type: string
+                  minLength: 3
+                  maxLength: 5000
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SecurityIncident'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/BusinessRule'
+  /api/v1/admin/staff-users:
+    get:
+      tags:
+      - Admin Teams
+      operationId: adminListStaff
+      summary: List staff users
+      description: Permission `staff.read` — SUPER_ADMIN.
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - name: role
+        in: query
+        schema:
+          $ref: '#/components/schemas/AdminRole'
+      - name: is_active
+        in: query
+        schema:
+          type: boolean
+      - name: search
+        in: query
+        schema:
+          type: string
+          maxLength: 100
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StaffUser'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    post:
+      tags:
+      - Admin Teams
+      operationId: adminInviteStaff
+      summary: Invite a staff user (returns a one-time temporary password)
+      description: |
+        Permission `staff.write` — SUPER_ADMIN. The account must change its password at first login
+        (MustChangePassword). TemporaryPassword is shown once and never stored in clear. Audited (STAFF_INVITED).
+      security:
+      - AdminBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - FullName
+              - Email
+              - Role
+              properties:
+                FullName:
+                  type: string
+                  minLength: 2
+                  maxLength: 150
+                Email:
+                  type: string
+                  format: email
+                  maxLength: 150
+                Phone:
+                  type: string
+                  maxLength: 20
+                Role:
+                  $ref: '#/components/schemas/AdminRole'
+      responses:
+        '201':
+          $ref: '#/components/responses/StaffWithTemporaryPassword'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '409':
+          $ref: '#/components/responses/AdminConflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/admin/staff-users/{uuid}:
+    get:
+      tags:
+      - Admin Teams
+      operationId: adminShowStaff
+      summary: Staff user with effective permissions
+      description: Permission `staff.read`.
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/Uuid'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    allOf:
+                    - $ref: '#/components/schemas/StaffUser'
+                    - type: object
+                      properties:
+                        Permissions:
+                          type: array
+                          items:
+                            $ref: '#/components/schemas/Permission'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+      - Admin Teams
+      operationId: adminUpdateStaff
+      summary: Assign a role, activate / deactivate, edit name or phone
+      description: |
+        Permission `staff.write`. Takes effect immediately (the role is re-read on every request); deactivation
+        revokes all the staff member's sessions. The last active SUPER_ADMIN cannot be deactivated or demoted (422).
+        Audited (STAFF_ROLE_CHANGED / STAFF_ACTIVATED / STAFF_DEACTIVATED / STAFF_UPDATED).
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                Role:
+                  $ref: '#/components/schemas/AdminRole'
+                IsActive:
+                  type: boolean
+                FullName:
+                  type: string
+                  minLength: 2
+                  maxLength: 150
+                Phone:
+                  type: string
+                  maxLength: 20
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StaffUser'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/BusinessRule'
+  /api/v1/admin/staff-users/{uuid}/reset-password:
+    post:
+      tags:
+      - Admin Teams
+      operationId: adminResetStaffPassword
+      summary: Reset a staff password (forces change on next login)
+      description: Permission `staff.write`. Revokes the staff member's sessions. Audited (STAFF_PASSWORD_RESET).
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/Uuid'
+      responses:
+        '200':
+          $ref: '#/components/responses/StaffWithTemporaryPassword'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/admin/roles:
+    get:
+      tags:
+      - Admin Teams
+      operationId: adminRoles
+      summary: Read-only role → permission matrix
+      description: Permission `role.read` — SUPER_ADMIN, CEO. The seven roles are fixed by the schema; custom roles are not
+        supported (PHASE5_NOTES §3).
+      security:
+      - AdminBearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      Roles:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            Role:
+                              $ref: '#/components/schemas/AdminRole'
+                            PermissionCount:
+                              type: integer
+                            Permissions:
+                              type: array
+                              items:
+                                $ref: '#/components/schemas/Permission'
+                      Permissions:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            Permission:
+                              $ref: '#/components/schemas/Permission'
+                            Group:
+                              type: string
+                            Description:
+                              type: string
+                            Roles:
+                              type: array
+                              items:
+                                $ref: '#/components/schemas/AdminRole'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+  /api/v1/admin/audit-logs:
+    get:
+      tags:
+      - Admin System
+      operationId: adminAuditLogs
+      summary: Search the audit log (newest first) or export it as CSV
+      description: Permission `audit.read` — SUPER_ADMIN, CEO. A CSV export (max 50 000 rows) is itself audited (AUDIT_LOG_EXPORTED).
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/From'
+      - $ref: '#/components/parameters/To'
+      - name: actor_type
+        in: query
+        schema:
+          type: string
+          enum:
+          - MEMBER
+          - ADMIN
+          - SYSTEM
+      - name: actor_id
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+      - name: action
+        in: query
+        description: e.g. KYC_VERIFIED, FORCE_ADVANCED, PAYOUT_MARKED_PAID
+        schema:
+          type: string
+          maxLength: 80
+      - name: entity_type
+        in: query
+        schema:
+          type: string
+          maxLength: 50
+      - name: entity_id
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+      - name: format
+        in: query
+        schema:
+          type: string
+          enum:
+          - json
+          - csv
+          default: json
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditEvent'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/admin/settings:
+    get:
+      tags:
+      - Admin System
+      operationId: adminSettings
+      summary: System settings
+      description: Permission `settings.read` — SUPER_ADMIN.
+      security:
+      - AdminBearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Setting'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+  /api/v1/admin/settings/{key}:
+    patch:
+      tags:
+      - Admin System
+      operationId: adminUpdateSetting
+      summary: Change a setting
+      description: |
+        Permission `settings.write` — SUPER_ADMIN. Audited (SETTING_UPDATED).
+        Money settings (CONTRIBUTION_AMOUNT, REINSERTION_FEE, REFERRAL_BONUS_L2, PAYOUT_L3…PAYOUT_L9_GROSS) are **locked** (422):
+        amounts are fixed by the PRD and the engine reads them from fn_GetPayoutAmount (PHASE5_NOTES §5).
+      security:
+      - AdminBearerAuth: []
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_]{1,100}$
+          example: WEEKLY_PAYOUT_DAY
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - SettingValue
+              properties:
+                SettingValue:
+                  type: string
+                  maxLength: 1000
+            example:
+              SettingValue: FRIDAY
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Setting'
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/BusinessRule'
+  /api/v1/health:
+    get:
+      tags:
+      - System
+      operationId: health
+      summary: Liveness / readiness
+      description: Public. Body is not wrapped in `data` (PRD §9 example). 503 with status `degraded` when the database is
+        unreachable.
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/Health'
+        '503':
+          $ref: '#/components/responses/Health'
+  /api/v1/health/queue:
+    get:
+      tags:
+      - System
+      operationId: healthQueue
+      summary: Queue depths and failed jobs
+      description: Permission `system.health_queue` — SUPER_ADMIN. The notification table is the persisted queue.
+      security:
+      - AdminBearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      Driver:
+                        type: string
+                        enum:
+                        - sync
+                        - deferred
+                      Queues:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            Name:
+                              type: string
+                            Pending:
+                              type: integer
+                            Failed:
+                              type: integer
+                            Sent:
+                              type: integer
+                            OldestPendingAt:
+                              type:
+                              - string
+                              - 'null'
+                              format: date-time
+        '401':
+          $ref: '#/components/responses/AdminUnauthenticated'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    AdminBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Admin access token from /api/v1/admin/auth/login (audience digital-adashe-admin). Member tokens are rejected.
+  parameters:
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: false
+      description: Optional UUID; echoed back. Non-UUID values are replaced.
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Client-generated UUID, unique per intended creation. Retry with the SAME key after a timeout.
+      schema:
+        type: string
+        format: uuid
+    BcUuid:
+      name: uuid
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Uuid:
+      name: uuid
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PerPage:
+      name: per_page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    From:
+      name: from
+      in: query
+      description: Inclusive; YYYY-MM-DD or ISO 8601 date-time (UTC).
+      schema:
+        type: string
+        example: '2026-10-01'
+    To:
+      name: to
+      in: query
+      description: Inclusive (a bare date means the end of that day, UTC).
+      schema:
+        type: string
+        example: '2026-10-31'
+  headers:
+    X-Request-Id:
+      schema:
+        type: string
+        format: uuid
+    Retry-After:
+      description: Seconds until the rate-limit window resets.
+      schema:
+        type: integer
+        minimum: 1
+  schemas:
+    Phone:
+      type: string
+      description: E.164 international format. Spaces, dashes, dots and brackets are stripped before validation.
+      pattern: ^\+[1-9][0-9]{7,14}$
+      example: '+2348012345678'
+    Password:
+      type: string
+      minLength: 8
+      maxLength: 128
+      format: password
+    KycStatus:
+      type: string
+      enum:
+      - PENDING
+      - VERIFIED
+      - REJECTED
+    AccountStatus:
+      type: string
+      enum:
+      - ACTIVE
+      - SUSPENDED
+      - CLOSED
+    RegisterRequest:
+      type: object
+      required:
+      - FullName
+      - Phone
+      - GovIdType
+      - GovIdNumber
+      - Password
+      - PasswordConfirmation
+      properties:
+        FullName:
+          type: string
+          minLength: 2
+          maxLength: 150
+        Phone:
+          $ref: '#/components/schemas/Phone'
+        Email:
+          type:
+          - string
+          - 'null'
+          format: email
+          maxLength: 150
+        GovIdType:
+          type: string
+          enum:
+          - NIN
+          - Passport
+          - DriversLicense
+        GovIdNumber:
+          type: string
+          pattern: ^[A-Za-z0-9-]{5,50}$
+          description: Trimmed and upper-cased.
+        Password:
+          $ref: '#/components/schemas/Password'
+        PasswordConfirmation:
+          type: string
+        NextOfKinName:
+          type:
+          - string
+          - 'null'
+          minLength: 2
+          maxLength: 150
+        NextOfKinPhone:
+          oneOf:
+          - $ref: '#/components/schemas/Phone'
+          - type: 'null'
+    LoginRequest:
+      type: object
+      required:
+      - Phone
+      - Password
+      properties:
+        Phone:
+          $ref: '#/components/schemas/Phone'
+        Password:
+          type: string
+          maxLength: 128
+    TokenPair:
+      type: object
+      required:
+      - AccessToken
+      - RefreshToken
+      - ExpiresIn
+      properties:
+        AccessToken:
+          type: string
+          description: JWT (HS256)
+        RefreshToken:
+          type: string
+          description: Opaque
+          single use: null
+          30 days: null
+        ExpiresIn:
+          type: integer
+          const: 900
+          description: Access token lifetime in seconds
+    RegisterResult:
+      allOf:
+      - type: object
+        required:
+        - PersonalIdentity
+        properties:
+          PersonalIdentity:
+            type: object
+            required:
+            - Uuid
+            - FullName
+            - Phone
+            - KycStatus
+            - AccountStatus
+            properties:
+              Uuid:
+                type: string
+                format: uuid
+              FullName:
+                type: string
+              Phone:
+                $ref: '#/components/schemas/Phone'
+              KycStatus:
+                $ref: '#/components/schemas/KycStatus'
+              AccountStatus:
+                $ref: '#/components/schemas/AccountStatus'
+      - $ref: '#/components/schemas/TokenPair'
+    LoginResult:
+      allOf:
+      - $ref: '#/components/schemas/TokenPair'
+      - type: object
+        required:
+        - PersonalIdentity
+        properties:
+          PersonalIdentity:
+            type: object
+            required:
+            - Uuid
+            - FullName
+            - KycStatus
+            properties:
+              Uuid:
+                type: string
+                format: uuid
+              FullName:
+                type: string
+              KycStatus:
+                $ref: '#/components/schemas/KycStatus'
+    Me:
+      type: object
+      required:
+      - Uuid
+      - FullName
+      - Phone
+      - Email
+      - KycStatus
+      - AccountStatus
+      - WalletBalance
+      - TotalContributed
+      - TotalPayoutReceived
+      - BoardContributionCount
+      properties:
+        Uuid:
+          type: string
+          format: uuid
+        FullName:
+          type: string
+        Phone:
+          $ref: '#/components/schemas/Phone'
+        Email:
+          type:
+          - string
+          - 'null'
+          format: email
+        KycStatus:
+          $ref: '#/components/schemas/KycStatus'
+        AccountStatus:
+          $ref: '#/components/schemas/AccountStatus'
+        WalletBalance:
+          type: number
+          description: NGN
+          DECIMAL(15: null
+          2): null
+        TotalContributed:
+          type: number
+          description: NGN
+          DECIMAL(15: null
+          2): null
+        TotalPayoutReceived:
+          type: number
+          description: NGN
+          DECIMAL(15: null
+          2): null
+        BoardContributionCount:
+          type: integer
+          minimum: 0
+      example:
+        Uuid: a1b2c3d4-e5f6-4890-abcd-ef1234567890
+        FullName: Adaobi Okonkwo
+        Phone: '+2348012345678'
+        Email: adaobi@example.com
+        KycStatus: PENDING
+        AccountStatus: ACTIVE
+        WalletBalance: 0.0
+        TotalContributed: 0.0
+        TotalPayoutReceived: 0.0
+        BoardContributionCount: 0
+    MessageEnvelope:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: object
+          required:
+          - Message
+          properties:
+            Message:
+              type: string
+    Error:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: object
+          required:
+          - code
+          - message
+          - details
+          properties:
+            code:
+              type: string
+              enum:
+              - VALIDATION_ERROR
+              - UNAUTHENTICATED
+              - FORBIDDEN
+              - PASSWORD_CHANGE_REQUIRED
+              - NOT_FOUND
+              - METHOD_NOT_ALLOWED
+              - CONFLICT
+              - BUSINESS_RULE_VIOLATION
+              - RATE_LIMITED
+              - INTERNAL_ERROR
+              - SERVICE_UNAVAILABLE
+            message:
+              type: string
+            details:
+              type: object
+              description: Field name → list of messages (validation / conflict); otherwise empty.
+              additionalProperties:
+                type: array
+                items:
+                  type: string
+    Level:
+      type: string
+      enum:
+      - L1
+      - L2
+      - L3
+      - L4
+      - L5
+      - L6
+      - L7
+      - L8
+      - L9
+    BoardName:
+      type: string
+      enum:
+      - Bronze-3
+      - Bronze-2
+      - Bronze-1
+      - Silver-2
+      - Silver-1
+      - Gold-2
+      - Gold-1
+      - Platinum-2
+      - Platinum-1
+    BcStatus:
+      type: string
+      enum:
+      - PENDING_PAYMENT
+      - ACTIVE
+      - CYCLED_OUT
+      - REINSERTED
+      - SUSPENDED
+    ContributionStatus:
+      type: string
+      enum:
+      - PENDING
+      - RECEIVED
+      - CREDITED
+    ReferralCode:
+      type: string
+      pattern: ^[A-Z0-9]{6,20}$
+      example: A1B2C3D4E5
+    BcLink:
+      type:
+      - object
+      - 'null'
+      required:
+      - Uuid
+      - ReferralCode
+      properties:
+        Uuid:
+          type: string
+          format: uuid
+        ReferralCode:
+          $ref: '#/components/schemas/ReferralCode'
+    CreateBoardContributionRequest:
+      type: object
+      required:
+      - PaymentMethod
+      properties:
+        PaymentMethod:
+          type: string
+          enum:
+          - CASH
+          - BANK_TRANSFER
+        PaymentReference:
+          type:
+          - string
+          - 'null'
+          pattern: ^[A-Za-z0-9][A-Za-z0-9 ._/\-]{2,99}$
+          description: Required for BANK_TRANSFER. A bank-transfer reference can fund only one Board Contribution (409 if
+            reused).
+        ReferralCode:
+          type:
+          - string
+          - 'null'
+          description: Optional code of the referring BC (case-insensitive). Own codes and non-ACTIVE BCs are rejected (422).
+    BoardContributionCreated:
+      type: object
+      required:
+      - Uuid
+      - ReferralCode
+      - CycleNumber
+      - CurrentLevel
+      - BoardName
+      - Status
+      - ContributionStatus
+      - ContributionAmount
+      - CreatedAt
+      properties:
+        Uuid:
+          type: string
+          format: uuid
+        ReferralCode:
+          $ref: '#/components/schemas/ReferralCode'
+        CycleNumber:
+          type: integer
+          minimum: 1
+        CurrentLevel:
+          $ref: '#/components/schemas/Level'
+        BoardName:
+          $ref: '#/components/schemas/BoardName'
+        Status:
+          $ref: '#/components/schemas/BcStatus'
+        ContributionStatus:
+          $ref: '#/components/schemas/ContributionStatus'
+        ContributionAmount:
+          type: number
+          const: 5000.0
+        CreatedAt:
+          type: string
+          format: date-time
+      example:
+        Uuid: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+        ReferralCode: X9Y8Z7W6V5
+        CycleNumber: 1
+        CurrentLevel: L1
+        BoardName: Bronze-3
+        Status: ACTIVE
+        ContributionStatus: RECEIVED
+        ContributionAmount: 5000.0
+        CreatedAt: '2026-10-15T12:00:00.000Z'
+    BoardContribution:
+      type: object
+      required:
+      - Uuid
+      - ReferralCode
+      - CycleNumber
+      - CurrentLevel
+      - BoardName
+      - Status
+      - ContributionStatus
+      - HasReferred
+      - ReferralBonusPaid
+      - TotalPartnersUnder
+      - Upline
+      - LeftChild
+      - RightChild
+      - CreatedAt
+      - ReinsertedFrom
+      properties:
+        Uuid:
+          type: string
+          format: uuid
+        ReferralCode:
+          $ref: '#/components/schemas/ReferralCode'
+        CycleNumber:
+          type: integer
+          minimum: 1
+        CurrentLevel:
+          $ref: '#/components/schemas/Level'
+        BoardName:
+          $ref: '#/components/schemas/BoardName'
+        Status:
+          $ref: '#/components/schemas/BcStatus'
+        ContributionStatus:
+          $ref: '#/components/schemas/ContributionStatus'
+        HasReferred:
+          type: boolean
+        ReferralBonusPaid:
+          type: boolean
+        TotalPartnersUnder:
+          type: integer
+          minimum: 0
+          description: All BCs below this one in the tree.
+        Upline:
+          $ref: '#/components/schemas/BcLink'
+        LeftChild:
+          $ref: '#/components/schemas/BcLink'
+        RightChild:
+          $ref: '#/components/schemas/BcLink'
+        CreatedAt:
+          type: string
+          format: date-time
+        ReinsertedFrom:
+          type:
+          - object
+          - 'null'
+          required:
+          - Uuid
+          - CycleNumber
+          properties:
+            Uuid:
+              type: string
+              format: uuid
+            CycleNumber:
+              type: integer
+    BoardContributionStatus:
+      type: object
+      required:
+      - BoardContributionUuid
+      - CycleNumber
+      - CurrentLevel
+      - BoardName
+      - ContributionStatus
+      - ContributionReceivedAt
+      - Status
+      - ReinsertionStatus
+      - ReinsertionFee
+      - ReinsertedAt
+      - ReinsertedToBcUuid
+      properties:
+        BoardContributionUuid:
+          type: string
+          format: uuid
+        CycleNumber:
+          type: integer
+        CurrentLevel:
+          $ref: '#/components/schemas/Level'
+        BoardName:
+          $ref: '#/components/schemas/BoardName'
+        ContributionStatus:
+          $ref: '#/components/schemas/ContributionStatus'
+        ContributionReceivedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        Status:
+          $ref: '#/components/schemas/BcStatus'
+        ReinsertionStatus:
+          type: string
+          enum:
+          - IN_PROGRESS
+          - DUE_FOR_REINSERTION
+          - COMPLETED_AND_REINSERTED
+        ReinsertionFee:
+          type:
+          - number
+          - 'null'
+        ReinsertedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        ReinsertedToBcUuid:
+          type:
+          - string
+          - 'null'
+          format: uuid
+    BoardContributionListItem:
+      type: object
+      required:
+      - Uuid
+      - ReferralCode
+      - CycleNumber
+      - CurrentLevel
+      - BoardName
+      - Status
+      - ContributionStatus
+      - HasReferred
+      - TotalPartnersUnder
+      - CreatedAt
+      properties:
+        Uuid:
+          type: string
+          format: uuid
+        ReferralCode:
+          $ref: '#/components/schemas/ReferralCode'
+        CycleNumber:
+          type: integer
+        CurrentLevel:
+          $ref: '#/components/schemas/Level'
+        BoardName:
+          $ref: '#/components/schemas/BoardName'
+        Status:
+          $ref: '#/components/schemas/BcStatus'
+        ContributionStatus:
+          $ref: '#/components/schemas/ContributionStatus'
+        HasReferred:
+          type: boolean
+        TotalPartnersUnder:
+          type: integer
+        CreatedAt:
+          type: string
+          format: date-time
+    PageMeta:
+      type: object
+      description: snake_case keys exactly as the PRD collection envelope (§1.2).
+      required:
+      - page
+      - per_page
+      - total
+      - total_pages
+      properties:
+        page:
+          type: integer
+        per_page:
+          type: integer
+        total:
+          type: integer
+        total_pages:
+          type: integer
+    Money:
+      type: number
+      format: decimal
+      multipleOf: 0.01
+      example: 7500.0
+    AdminRole:
+      type: string
+      enum:
+      - SUPER_ADMIN
+      - CEO
+      - NETWORK_ADMIN
+      - IDENTITY_OFFICER
+      - TREASURER
+      - RISK_MANAGER
+      - MEMBER_WELFARE
+    Permission:
+      type: string
+      enum:
+      - dashboard.read
+      - identity.read
+      - identity.kyc.approve
+      - identity.status.write
+      - network.read
+      - network.force_advance
+      - payout.read
+      - payout.batch_run
+      - payout.mark_paid
+      - report.finance
+      - risk.read
+      - risk.write
+      - report.risk
+      - benefit.read
+      - benefit.write
+      - security.read
+      - security.write
+      - report.security
+      - staff.read
+      - staff.write
+      - role.read
+      - audit.read
+      - settings.read
+      - settings.write
+      - system.health_queue
+    AdminIdentityListItem:
+      type: object
+      properties:
+        Id:
+          type: integer
+        Uuid:
+          type: string
+          format: uuid
+        FullName:
+          type: string
+        Phone:
+          type: string
+        Email:
+          type:
+          - string
+          - 'null'
+        KycStatus:
+          $ref: '#/components/schemas/KycStatus'
+        AccountStatus:
+          $ref: '#/components/schemas/AccountStatus'
+        WalletBalance:
+          $ref: '#/components/schemas/Money'
+        CreatedAt:
+          type: string
+          format: date-time
+    AdminIdentityDetail:
+      allOf:
+      - $ref: '#/components/schemas/AdminIdentityListItem'
+      - type: object
+        properties:
+          GovIdType:
+            type: string
+          GovIdNumber:
+            type: string
+          DateOfBirth:
+            type:
+            - string
+            - 'null'
+            format: date
+          Gender:
+            type:
+            - string
+            - 'null'
+          Address:
+            type:
+            - string
+            - 'null'
+          StateOfResidence:
+            type:
+            - string
+            - 'null'
+          NextOfKinName:
+            type:
+            - string
+            - 'null'
+          NextOfKinPhone:
+            type:
+            - string
+            - 'null'
+          NextOfKinRelation:
+            type:
+            - string
+            - 'null'
+          BankName:
+            type:
+            - string
+            - 'null'
+          BankAccountNumber:
+            type:
+            - string
+            - 'null'
+          BankAccountName:
+            type:
+            - string
+            - 'null'
+          KycVerifiedAt:
+            type:
+            - string
+            - 'null'
+            format: date-time
+          TotalContributed:
+            $ref: '#/components/schemas/Money'
+          TotalPayoutReceived:
+            $ref: '#/components/schemas/Money'
+          UpdatedAt:
+            type: string
+            format: date-time
+          BoardContributions:
+            type: array
+            items:
+              type: object
+              additionalProperties: true
+          RecentWalletTransactions:
+            type: array
+            items:
+              type: object
+              additionalProperties: true
+          RecentNotifications:
+            type: array
+            items:
+              type: object
+              additionalProperties: true
+    Dashboard:
+      type: object
+      required:
+      - TotalIdentities
+      - VerifiedIdentities
+      - ActiveBoardContributions
+      - OpenMatrices
+      - PendingPayouts
+      - RiskFundBalance
+      - OpenIncidents
+      properties:
+        TotalIdentities:
+          type: integer
+          example: 8200
+        VerifiedIdentities:
+          type: integer
+          example: 7900
+        ActiveBoardContributions:
+          type: integer
+          example: 12400
+        OpenMatrices:
+          type: integer
+          example: 38
+        PendingPayouts:
+          $ref: '#/components/schemas/Money'
+        RiskFundBalance:
+          $ref: '#/components/schemas/Money'
+        OpenIncidents:
+          type: integer
+          example: 2
+        ActionRequired:
+          type: object
+          properties:
+            PendingKyc:
+              type: integer
+            ReadyPayouts:
+              type: integer
+            OpenRiskClaims:
+              type: integer
+            OpenIncidents:
+              type: integer
+        RecentAuditEvents:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEvent'
+    AdminBcListItem:
+      type: object
+      properties:
+        Id:
+          type: integer
+        Uuid:
+          type: string
+          format: uuid
+        ReferralCode:
+          type: string
+        PersonalIdentityUuid:
+          type: string
+          format: uuid
+        MemberName:
+          type: string
+        CycleNumber:
+          type: integer
+        CurrentLevel:
+          $ref: '#/components/schemas/Level'
+        BoardName:
+          $ref: '#/components/schemas/BoardName'
+        Status:
+          $ref: '#/components/schemas/BcStatus'
+        TotalPartnersUnder:
+          type: integer
+        CreatedAt:
+          type: string
+          format: date-time
+    AdminBcDetail:
+      allOf:
+      - $ref: '#/components/schemas/AdminBcListItem'
+      - type: object
+        properties:
+          ContributionStatus:
+            type: string
+          ContributionAmount:
+            $ref: '#/components/schemas/Money'
+          HasReferred:
+            type: boolean
+          ReferralBonusPaid:
+            type: boolean
+          Tree:
+            $ref: '#/components/schemas/TreeNode'
+          Payouts:
+            type: array
+            items:
+              $ref: '#/components/schemas/Payout'
+          Reinsertions:
+            type: array
+            items:
+              type: object
+              additionalProperties: true
+          History:
+            type: array
+            items:
+              type: object
+              additionalProperties: true
+    TreeNode:
+      type: object
+      properties:
+        Uuid:
+          type: string
+          format: uuid
+        ReferralCode:
+          type: string
+        MemberName:
+          type: string
+        CurrentLevel:
+          $ref: '#/components/schemas/Level'
+        BoardName:
+          $ref: '#/components/schemas/BoardName'
+        Status:
+          $ref: '#/components/schemas/BcStatus'
+        TotalPartnersUnder:
+          type: integer
+        Children:
+          type: array
+          maxItems: 2
+          items:
+            $ref: '#/components/schemas/TreeNode'
+    Matrix:
+      type: object
+      properties:
+        Id:
+          type: integer
+        Uuid:
+          type: string
+          format: uuid
+        BoardType:
+          type: string
+          enum:
+          - Bronze
+          - Silver
+          - Gold
+          - Platinum
+        MatrixSize:
+          type: integer
+          enum:
+          - 2
+          - 4
+          - 8
+          - 16
+        Status:
+          type: string
+          enum:
+          - OPEN
+          - COMPLETED
+          - SPLIT
+        RootBcUuid:
+          type: string
+          format: uuid
+        RootMemberName:
+          type: string
+        RootLevel:
+          $ref: '#/components/schemas/Level'
+        TotalPartnersUnder:
+          type: integer
+        CreatedAt:
+          type: string
+          format: date-time
+    Payout:
+      type: object
+      properties:
+        Uuid:
+          type: string
+          format: uuid
+        BoardContributionUuid:
+          type: string
+          format: uuid
+        PersonalIdentityUuid:
+          type: string
+          format: uuid
+        Level:
+          type: string
+          enum:
+          - L2
+          - L3
+          - L4
+          - L5
+          - L6
+          - L7
+          - L8
+          - L9
+        BoardName:
+          $ref: '#/components/schemas/BoardName'
+        GrossAmount:
+          $ref: '#/components/schemas/Money'
+        ReinsertionFee:
+          $ref: '#/components/schemas/Money'
+        NetAmount:
+          $ref: '#/components/schemas/Money'
+        IsReferralBonus:
+          type: boolean
+        Status:
+          type: string
+          enum:
+          - CALCULATED
+          - READY
+          - PAID
+          - FAILED
+        PaidAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        PaymentReference:
+          type:
+          - string
+          - 'null'
+        CreatedAt:
+          type: string
+          format: date-time
+    RiskMovement:
+      type: object
+      properties:
+        Uuid:
+          type: string
+          format: uuid
+        Type:
+          type: string
+          enum:
+          - INFLOW
+          - OUTFLOW
+        Category:
+          type: string
+        Amount:
+          $ref: '#/components/schemas/Money'
+        BalanceAfter:
+          $ref: '#/components/schemas/Money'
+        Description:
+          type:
+          - string
+          - 'null'
+        RelatedClaimUuid:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        ApprovedBy:
+          type:
+          - string
+          - 'null'
+        CreatedAt:
+          type: string
+          format: date-time
+    RiskClaim:
+      type: object
+      properties:
+        Uuid:
+          type: string
+          format: uuid
+        PersonalIdentityUuid:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        MemberName:
+          type:
+          - string
+          - 'null'
+        Category:
+          type: string
+        AmountRequested:
+          $ref: '#/components/schemas/Money'
+        AmountApproved:
+          oneOf:
+          - $ref: '#/components/schemas/Money'
+          - type: 'null'
+        Status:
+          type: string
+          enum:
+          - SUBMITTED
+          - UNDER_REVIEW
+          - APPROVED
+          - REJECTED
+          - PAID
+        Description:
+          type:
+          - string
+          - 'null'
+        Notes:
+          type:
+          - string
+          - 'null'
+        ReviewedBy:
+          type:
+          - string
+          - 'null'
+        ReviewedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        CreatedAt:
+          type: string
+          format: date-time
+        UpdatedAt:
+          type: string
+          format: date-time
+    BenefitCategory:
+      type: string
+      enum:
+      - FOOD
+      - FMCG
+      - ELECTRONICS
+      - HEALTH
+      - OTHER
+    BenefitItem:
+      type: object
+      properties:
+        Id:
+          type: integer
+        Name:
+          type: string
+        Category:
+          $ref: '#/components/schemas/BenefitCategory'
+        Description:
+          type:
+          - string
+          - 'null'
+        UnitValue:
+          oneOf:
+          - $ref: '#/components/schemas/Money'
+          - type: 'null'
+        StockQuantity:
+          type:
+          - integer
+          - 'null'
+        IsActive:
+          type: boolean
+        CreatedAt:
+          type: string
+          format: date-time
+        UpdatedAt:
+          type: string
+          format: date-time
+    BenefitClaim:
+      type: object
+      properties:
+        Uuid:
+          type: string
+          format: uuid
+        PersonalIdentityUuid:
+          type: string
+          format: uuid
+        MemberName:
+          type: string
+        BenefitItemId:
+          type: integer
+        ItemName:
+          type: string
+        ItemCategory:
+          $ref: '#/components/schemas/BenefitCategory'
+        Quantity:
+          type: integer
+        Status:
+          type: string
+          enum:
+          - SUBMITTED
+          - APPROVED
+          - FULFILLED
+          - REJECTED
+        Notes:
+          type:
+          - string
+          - 'null'
+        ProcessedBy:
+          type:
+          - string
+          - 'null'
+        ProcessedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        CreatedAt:
+          type: string
+          format: date-time
+    IncidentCategory:
+      type: string
+      enum:
+      - PHYSICAL
+      - CYBER
+      - FRAUD
+      - DRUG
+      - OTHER
+    IncidentSeverity:
+      type: string
+      enum:
+      - LOW
+      - MEDIUM
+      - HIGH
+      - CRITICAL
+    IncidentStatus:
+      type: string
+      enum:
+      - OPEN
+      - INVESTIGATING
+      - RESOLVED
+      - CLOSED
+    SecurityIncident:
+      type: object
+      properties:
+        Uuid:
+          type: string
+          format: uuid
+        Title:
+          type: string
+        Category:
+          $ref: '#/components/schemas/IncidentCategory'
+        Severity:
+          $ref: '#/components/schemas/IncidentSeverity'
+        Description:
+          type: string
+        Status:
+          $ref: '#/components/schemas/IncidentStatus'
+        ReportedBy:
+          type:
+          - string
+          - 'null'
+        AssignedTo:
+          type:
+          - string
+          - 'null'
+        ResolvedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        CreatedAt:
+          type: string
+          format: date-time
+        UpdatedAt:
+          type: string
+          format: date-time
+    StaffUser:
+      type: object
+      properties:
+        Uuid:
+          type: string
+          format: uuid
+        FullName:
+          type: string
+        Email:
+          type: string
+          format: email
+        Phone:
+          type:
+          - string
+          - 'null'
+        Role:
+          $ref: '#/components/schemas/AdminRole'
+        IsActive:
+          type: boolean
+        MustChangePassword:
+          type: boolean
+        LastLoginAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        CreatedAt:
+          type: string
+          format: date-time
+    AuditEvent:
+      type: object
+      properties:
+        Id:
+          type: integer
+        CreatedAt:
+          type: string
+          format: date-time
+        ActorType:
+          type: string
+          enum:
+          - MEMBER
+          - ADMIN
+          - SYSTEM
+        ActorId:
+          type:
+          - integer
+          - 'null'
+        ActorName:
+          type:
+          - string
+          - 'null'
+        Action:
+          type: string
+        EntityType:
+          type:
+          - string
+          - 'null'
+        EntityId:
+          type:
+          - integer
+          - 'null'
+        IpAddress:
+          type:
+          - string
+          - 'null'
+        UserAgent:
+          type:
+          - string
+          - 'null'
+        OldValues:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+        NewValues:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+    Setting:
+      type: object
+      properties:
+        SettingKey:
+          type: string
+        SettingValue:
+          type: string
+        Description:
+          type:
+          - string
+          - 'null'
+        Locked:
+          type: boolean
+        UpdatedBy:
+          type:
+          - string
+          - 'null'
+        UpdatedAt:
+          type: string
+          format: date-time
+  responses:
+    MalformedJson:
+      description: Malformed JSON body (or not a JSON object)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: VALIDATION_ERROR
+              message: Malformed JSON request body.
+              details: {}
+    ValidationError:
+      description: Missing / invalid fields
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: VALIDATION_ERROR
+              message: The given data was invalid.
+              details:
+                Phone:
+                - The Phone must be in international format
+                - e.g. +2348012345678.
+    Conflict:
+      description: Phone, GovIdNumber or Email already registered
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: CONFLICT
+              message: A Personal Identity with these details already exists.
+              details:
+                Phone:
+                - The phone has already been taken.
+    Unauthenticated:
+      description: Missing / invalid / expired token or credentials
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+            const: Bearer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: UNAUTHENTICATED
+              message: Invalid credentials.
+              details: {}
+    Forbidden:
+      description: AccountStatus is SUSPENDED or CLOSED
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: FORBIDDEN
+              message: Account is suspended.
+              details: {}
+    RateLimited:
+      description: Too many requests
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/Retry-After'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: RATE_LIMITED
+              message: Too many requests. Please try again later.
+              details: {}
+    BcMalformedJson:
+      description: Malformed JSON body
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    BcUnauthenticated:
+      description: Missing / invalid / expired access token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    KycRequired:
+      description: KycStatus is not VERIFIED (or the account is not ACTIVE)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: FORBIDDEN
+              message: KYC verification is required before creating a Board Contribution.
+              details: {}
+    NotFound:
+      description: Not found (or not yours)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    BcConflict:
+      description: Idempotency-Key reused with a different request / still processing, or bank PaymentReference already used
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: CONFLICT
+              message: Idempotency-Key already used.
+              details:
+                Idempotency-Key:
+                - This Idempotency-Key was already used with a different request.
+    Unprocessable:
+      description: |
+        `VALIDATION_ERROR` — bad/missing fields or Idempotency-Key, unknown ReferralCode.
+        `BUSINESS_RULE_VIOLATION` — own referral code, referrer not ACTIVE, or no eligible placement slot.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: BUSINESS_RULE_VIOLATION
+              message: You cannot use your own referral code.
+              details:
+                ReferralCode:
+                - Self-referral is not allowed.
+    BcRateLimited:
+      description: 120 requests/minute per member exceeded
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Busy:
+      description: Placement lock busy — retry with the SAME Idempotency-Key
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    AdminUnauthenticated:
+      description: Missing / invalid / expired admin token, revoked session, or invalid credentials.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: UNAUTHENTICATED
+              message: Invalid or expired access token.
+              details: {}
+    AdminForbidden:
+      description: |
+        `FORBIDDEN` — the role lacks the permission, or the staff account is deactivated.
+        `PASSWORD_CHANGE_REQUIRED` — MustChangePassword is set: only /admin/auth/me, /admin/auth/password and /admin/auth/logout work.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: FORBIDDEN
+              message: Your role is not allowed to perform this action.
+              details: {}
+    AdminConflict:
+      description: Conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    BusinessRule:
+      description: '`VALIDATION_ERROR` (bad fields) or `BUSINESS_RULE_VIOLATION` (state transition not allowed).'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: BUSINESS_RULE_VIOLATION
+              message: KYC cannot change from VERIFIED to REJECTED.
+              details:
+                KycStatus:
+                - KYC cannot change from VERIFIED to REJECTED.
+    Message:
+      description: OK
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/MessageEnvelope'
+    IdentitySummary:
+      description: Updated.
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - data
+            properties:
+              data:
+                type: object
+                properties:
+                  Id:
+                    type: integer
+                  Uuid:
+                    type: string
+                    format: uuid
+                  FullName:
+                    type: string
+                  Phone:
+                    type: string
+                  KycStatus:
+                    $ref: '#/components/schemas/KycStatus'
+                  KycVerifiedAt:
+                    type:
+                    - string
+                    - 'null'
+                    format: date-time
+                  AccountStatus:
+                    $ref: '#/components/schemas/AccountStatus'
+                  UpdatedAt:
+                    type: string
+                    format: date-time
+    StaffWithTemporaryPassword:
+      description: Staff user + one-time TemporaryPassword (response is sent with Cache-Control no-store).
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - data
+            properties:
+              data:
+                allOf:
+                - $ref: '#/components/schemas/StaffUser'
+                - type: object
+                  required:
+                  - TemporaryPassword
+                  properties:
+                    TemporaryPassword:
+                      type: string
+                      minLength: 16
+    Health:
+      description: Health
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - status
+            - checks
+            - version
+            - timestamp
+            properties:
+              status:
+                type: string
+                enum:
+                - ok
+                - degraded
+              checks:
+                type: object
+                properties:
+                  database:
+                    type: string
+                    enum:
+                    - ok
+                    - fail
+                  redis:
+                    type: string
+                    enum:
+                    - ok
+                    - fail
+                    - not_configured
+                  queue:
+                    type: string
+                    enum:
+                    - ok
+                    - unknown
+              version:
+                type: string
+                example: 1.0.0
+              timestamp:
+                type: string
+                format: date-time

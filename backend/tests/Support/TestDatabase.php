@@ -24,6 +24,9 @@ final class TestDatabase
 {
     private static bool $provisioned = false;
 
+    /** Holds a server-wide MySQL lock for the whole test process (see ensureProvisioned). */
+    private static ?PDO $guard = null;
+
     public static function name(): string
     {
         $db = getenv('DB_TEST_DATABASE') ?: '';
@@ -60,6 +63,16 @@ final class TestDatabase
             throw new RuntimeException("Cannot reach MySQL at $host:$port as '$user' to prepare $db: " . $e->getMessage()
                 . "\nIs MySQL running (Laragon: Start All)? Are DB_TEST_* in backend/.env correct?", 0, $e);
         }
+
+        // One test run per test database at a time. A second run (e.g. `composer evidence:phase4` started while
+        // `composer test` is still running) would `fresh` the DB under the first one and make it fail at random.
+        // The lock lives as long as this PHP process keeps $server open.
+        $got = (int) $server->query('SELECT GET_LOCK(' . $server->quote("adashe.tests.$db") . ', 0)')->fetchColumn();
+        if ($got !== 1) {
+            throw new RuntimeException("Another test run is already using $db. Wait for it to finish "
+                . '(or use a different DB_TEST_DATABASE) and run the tests again.');
+        }
+        self::$guard = $server;
 
         // Run the real migration runner against the test DB (array command: no shell quoting issues on Windows).
         $env = array_merge(getenv(), [

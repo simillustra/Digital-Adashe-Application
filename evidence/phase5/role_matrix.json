@@ -1,0 +1,1962 @@
+[
+    {
+        "route": "GET /api/v1/admin/personal-identities",
+        "permission": "identity.read",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/personal-identities",
+        "permission": "identity.read",
+        "role": "CEO",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/personal-identities",
+        "permission": "identity.read",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/personal-identities",
+        "permission": "identity.read",
+        "role": "IDENTITY_OFFICER",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/personal-identities",
+        "permission": "identity.read",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/personal-identities",
+        "permission": "identity.read",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/personal-identities",
+        "permission": "identity.read",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/personal-identities/{uuid}",
+        "permission": "identity.read",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 404
+    },
+    {
+        "route": "GET /api/v1/admin/personal-identities/{uuid}",
+        "permission": "identity.read",
+        "role": "CEO",
+        "allowed": true,
+        "status": 404
+    },
+    {
+        "route": "GET /api/v1/admin/personal-identities/{uuid}",
+        "permission": "identity.read",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/personal-identities/{uuid}",
+        "permission": "identity.read",
+        "role": "IDENTITY_OFFICER",
+        "allowed": true,
+        "status": 404
+    },
+    {
+        "route": "GET /api/v1/admin/personal-identities/{uuid}",
+        "permission": "identity.read",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/personal-identities/{uuid}",
+        "permission": "identity.read",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/personal-identities/{uuid}",
+        "permission": "identity.read",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/personal-identities/{uuid}/kyc",
+        "permission": "identity.kyc.approve",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "PATCH /api/v1/admin/personal-identities/{uuid}/kyc",
+        "permission": "identity.kyc.approve",
+        "role": "CEO",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "PATCH /api/v1/admin/personal-identities/{uuid}/kyc",
+        "permission": "identity.kyc.approve",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/personal-identities/{uuid}/kyc",
+        "permission": "identity.kyc.approve",
+        "role": "IDENTITY_OFFICER",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "PATCH /api/v1/admin/personal-identities/{uuid}/kyc",
+        "permission": "identity.kyc.approve",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/personal-identities/{uuid}/kyc",
+        "permission": "identity.kyc.approve",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/personal-identities/{uuid}/kyc",
+        "permission": "identity.kyc.approve",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/personal-identities/{uuid}/status",
+        "permission": "identity.status.write",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "PATCH /api/v1/admin/personal-identities/{uuid}/status",
+        "permission": "identity.status.write",
+        "role": "CEO",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "PATCH /api/v1/admin/personal-identities/{uuid}/status",
+        "permission": "identity.status.write",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/personal-identities/{uuid}/status",
+        "permission": "identity.status.write",
+        "role": "IDENTITY_OFFICER",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "PATCH /api/v1/admin/personal-identities/{uuid}/status",
+        "permission": "identity.status.write",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/personal-identities/{uuid}/status",
+        "permission": "identity.status.write",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/personal-identities/{uuid}/status",
+        "permission": "identity.status.write",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/dashboard",
+        "permission": "dashboard.read",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/dashboard",
+        "permission": "dashboard.read",
+        "role": "CEO",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/dashboard",
+        "permission": "dashboard.read",
+        "role": "NETWORK_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/dashboard",
+        "permission": "dashboard.read",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/dashboard",
+        "permission": "dashboard.read",
+        "role": "TREASURER",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/dashboard",
+        "permission": "dashboard.read",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/dashboard",
+        "permission": "dashboard.read",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/board-contributions",
+        "permission": "network.read",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/board-contributions",
+        "permission": "network.read",
+        "role": "CEO",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/board-contributions",
+        "permission": "network.read",
+        "role": "NETWORK_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/board-contributions",
+        "permission": "network.read",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/board-contributions",
+        "permission": "network.read",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/board-contributions",
+        "permission": "network.read",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/board-contributions",
+        "permission": "network.read",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/board-contributions/{uuid}",
+        "permission": "network.read",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 404
+    },
+    {
+        "route": "GET /api/v1/admin/board-contributions/{uuid}",
+        "permission": "network.read",
+        "role": "CEO",
+        "allowed": true,
+        "status": 404
+    },
+    {
+        "route": "GET /api/v1/admin/board-contributions/{uuid}",
+        "permission": "network.read",
+        "role": "NETWORK_ADMIN",
+        "allowed": true,
+        "status": 404
+    },
+    {
+        "route": "GET /api/v1/admin/board-contributions/{uuid}",
+        "permission": "network.read",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/board-contributions/{uuid}",
+        "permission": "network.read",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/board-contributions/{uuid}",
+        "permission": "network.read",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/board-contributions/{uuid}",
+        "permission": "network.read",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/board-contributions/{uuid}/force-advance",
+        "permission": "network.force_advance",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "POST /api/v1/admin/board-contributions/{uuid}/force-advance",
+        "permission": "network.force_advance",
+        "role": "CEO",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/board-contributions/{uuid}/force-advance",
+        "permission": "network.force_advance",
+        "role": "NETWORK_ADMIN",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "POST /api/v1/admin/board-contributions/{uuid}/force-advance",
+        "permission": "network.force_advance",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/board-contributions/{uuid}/force-advance",
+        "permission": "network.force_advance",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/board-contributions/{uuid}/force-advance",
+        "permission": "network.force_advance",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/board-contributions/{uuid}/force-advance",
+        "permission": "network.force_advance",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/matrices",
+        "permission": "network.read",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/matrices",
+        "permission": "network.read",
+        "role": "CEO",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/matrices",
+        "permission": "network.read",
+        "role": "NETWORK_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/matrices",
+        "permission": "network.read",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/matrices",
+        "permission": "network.read",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/matrices",
+        "permission": "network.read",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/matrices",
+        "permission": "network.read",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/matrices/{uuid}",
+        "permission": "network.read",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 404
+    },
+    {
+        "route": "GET /api/v1/admin/matrices/{uuid}",
+        "permission": "network.read",
+        "role": "CEO",
+        "allowed": true,
+        "status": 404
+    },
+    {
+        "route": "GET /api/v1/admin/matrices/{uuid}",
+        "permission": "network.read",
+        "role": "NETWORK_ADMIN",
+        "allowed": true,
+        "status": 404
+    },
+    {
+        "route": "GET /api/v1/admin/matrices/{uuid}",
+        "permission": "network.read",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/matrices/{uuid}",
+        "permission": "network.read",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/matrices/{uuid}",
+        "permission": "network.read",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/matrices/{uuid}",
+        "permission": "network.read",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/payouts",
+        "permission": "payout.read",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/payouts",
+        "permission": "payout.read",
+        "role": "CEO",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/payouts",
+        "permission": "payout.read",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/payouts",
+        "permission": "payout.read",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/payouts",
+        "permission": "payout.read",
+        "role": "TREASURER",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/payouts",
+        "permission": "payout.read",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/payouts",
+        "permission": "payout.read",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/payouts/batch-run",
+        "permission": "payout.batch_run",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "POST /api/v1/admin/payouts/batch-run",
+        "permission": "payout.batch_run",
+        "role": "CEO",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "POST /api/v1/admin/payouts/batch-run",
+        "permission": "payout.batch_run",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/payouts/batch-run",
+        "permission": "payout.batch_run",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/payouts/batch-run",
+        "permission": "payout.batch_run",
+        "role": "TREASURER",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "POST /api/v1/admin/payouts/batch-run",
+        "permission": "payout.batch_run",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/payouts/batch-run",
+        "permission": "payout.batch_run",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/payouts/{uuid}/mark-paid",
+        "permission": "payout.mark_paid",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "POST /api/v1/admin/payouts/{uuid}/mark-paid",
+        "permission": "payout.mark_paid",
+        "role": "CEO",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/payouts/{uuid}/mark-paid",
+        "permission": "payout.mark_paid",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/payouts/{uuid}/mark-paid",
+        "permission": "payout.mark_paid",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/payouts/{uuid}/mark-paid",
+        "permission": "payout.mark_paid",
+        "role": "TREASURER",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "POST /api/v1/admin/payouts/{uuid}/mark-paid",
+        "permission": "payout.mark_paid",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/payouts/{uuid}/mark-paid",
+        "permission": "payout.mark_paid",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/risk-fund",
+        "permission": "risk.read",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/risk-fund",
+        "permission": "risk.read",
+        "role": "CEO",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/risk-fund",
+        "permission": "risk.read",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/risk-fund",
+        "permission": "risk.read",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/risk-fund",
+        "permission": "risk.read",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/risk-fund",
+        "permission": "risk.read",
+        "role": "RISK_MANAGER",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/risk-fund",
+        "permission": "risk.read",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/risk-fund/allocate",
+        "permission": "risk.write",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "POST /api/v1/admin/risk-fund/allocate",
+        "permission": "risk.write",
+        "role": "CEO",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "POST /api/v1/admin/risk-fund/allocate",
+        "permission": "risk.write",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/risk-fund/allocate",
+        "permission": "risk.write",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/risk-fund/allocate",
+        "permission": "risk.write",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/risk-fund/allocate",
+        "permission": "risk.write",
+        "role": "RISK_MANAGER",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "POST /api/v1/admin/risk-fund/allocate",
+        "permission": "risk.write",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/risk-claims",
+        "permission": "risk.read",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/risk-claims",
+        "permission": "risk.read",
+        "role": "CEO",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/risk-claims",
+        "permission": "risk.read",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/risk-claims",
+        "permission": "risk.read",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/risk-claims",
+        "permission": "risk.read",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/risk-claims",
+        "permission": "risk.read",
+        "role": "RISK_MANAGER",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/risk-claims",
+        "permission": "risk.read",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/risk-claims/{uuid}",
+        "permission": "risk.write",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "PATCH /api/v1/admin/risk-claims/{uuid}",
+        "permission": "risk.write",
+        "role": "CEO",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "PATCH /api/v1/admin/risk-claims/{uuid}",
+        "permission": "risk.write",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/risk-claims/{uuid}",
+        "permission": "risk.write",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/risk-claims/{uuid}",
+        "permission": "risk.write",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/risk-claims/{uuid}",
+        "permission": "risk.write",
+        "role": "RISK_MANAGER",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "PATCH /api/v1/admin/risk-claims/{uuid}",
+        "permission": "risk.write",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/benefits",
+        "permission": "benefit.read",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/benefits",
+        "permission": "benefit.read",
+        "role": "CEO",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/benefits",
+        "permission": "benefit.read",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/benefits",
+        "permission": "benefit.read",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/benefits",
+        "permission": "benefit.read",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/benefits",
+        "permission": "benefit.read",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/benefits",
+        "permission": "benefit.read",
+        "role": "MEMBER_WELFARE",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "POST /api/v1/admin/benefits",
+        "permission": "benefit.write",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "POST /api/v1/admin/benefits",
+        "permission": "benefit.write",
+        "role": "CEO",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/benefits",
+        "permission": "benefit.write",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/benefits",
+        "permission": "benefit.write",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/benefits",
+        "permission": "benefit.write",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/benefits",
+        "permission": "benefit.write",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/benefits",
+        "permission": "benefit.write",
+        "role": "MEMBER_WELFARE",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "GET /api/v1/admin/benefit-claims",
+        "permission": "benefit.read",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/benefit-claims",
+        "permission": "benefit.read",
+        "role": "CEO",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/benefit-claims",
+        "permission": "benefit.read",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/benefit-claims",
+        "permission": "benefit.read",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/benefit-claims",
+        "permission": "benefit.read",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/benefit-claims",
+        "permission": "benefit.read",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/benefit-claims",
+        "permission": "benefit.read",
+        "role": "MEMBER_WELFARE",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "PATCH /api/v1/admin/benefit-claims/{uuid}",
+        "permission": "benefit.write",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "PATCH /api/v1/admin/benefit-claims/{uuid}",
+        "permission": "benefit.write",
+        "role": "CEO",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/benefit-claims/{uuid}",
+        "permission": "benefit.write",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/benefit-claims/{uuid}",
+        "permission": "benefit.write",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/benefit-claims/{uuid}",
+        "permission": "benefit.write",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/benefit-claims/{uuid}",
+        "permission": "benefit.write",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/benefit-claims/{uuid}",
+        "permission": "benefit.write",
+        "role": "MEMBER_WELFARE",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "GET /api/v1/admin/security-incidents",
+        "permission": "security.read",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/security-incidents",
+        "permission": "security.read",
+        "role": "CEO",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/security-incidents",
+        "permission": "security.read",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/security-incidents",
+        "permission": "security.read",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/security-incidents",
+        "permission": "security.read",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/security-incidents",
+        "permission": "security.read",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/security-incidents",
+        "permission": "security.read",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/security-incidents",
+        "permission": "security.write",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "POST /api/v1/admin/security-incidents",
+        "permission": "security.write",
+        "role": "CEO",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "POST /api/v1/admin/security-incidents",
+        "permission": "security.write",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/security-incidents",
+        "permission": "security.write",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/security-incidents",
+        "permission": "security.write",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/security-incidents",
+        "permission": "security.write",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/security-incidents",
+        "permission": "security.write",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/security-incidents/{uuid}",
+        "permission": "security.write",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "PATCH /api/v1/admin/security-incidents/{uuid}",
+        "permission": "security.write",
+        "role": "CEO",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "PATCH /api/v1/admin/security-incidents/{uuid}",
+        "permission": "security.write",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/security-incidents/{uuid}",
+        "permission": "security.write",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/security-incidents/{uuid}",
+        "permission": "security.write",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/security-incidents/{uuid}",
+        "permission": "security.write",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/security-incidents/{uuid}",
+        "permission": "security.write",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/staff-users",
+        "permission": "staff.read",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/staff-users",
+        "permission": "staff.read",
+        "role": "CEO",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/staff-users",
+        "permission": "staff.read",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/staff-users",
+        "permission": "staff.read",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/staff-users",
+        "permission": "staff.read",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/staff-users",
+        "permission": "staff.read",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/staff-users",
+        "permission": "staff.read",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/staff-users",
+        "permission": "staff.write",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "POST /api/v1/admin/staff-users",
+        "permission": "staff.write",
+        "role": "CEO",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/staff-users",
+        "permission": "staff.write",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/staff-users",
+        "permission": "staff.write",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/staff-users",
+        "permission": "staff.write",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/staff-users",
+        "permission": "staff.write",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/staff-users",
+        "permission": "staff.write",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/staff-users/{uuid}",
+        "permission": "staff.read",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 404
+    },
+    {
+        "route": "GET /api/v1/admin/staff-users/{uuid}",
+        "permission": "staff.read",
+        "role": "CEO",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/staff-users/{uuid}",
+        "permission": "staff.read",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/staff-users/{uuid}",
+        "permission": "staff.read",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/staff-users/{uuid}",
+        "permission": "staff.read",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/staff-users/{uuid}",
+        "permission": "staff.read",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/staff-users/{uuid}",
+        "permission": "staff.read",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/staff-users/{uuid}",
+        "permission": "staff.write",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "PATCH /api/v1/admin/staff-users/{uuid}",
+        "permission": "staff.write",
+        "role": "CEO",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/staff-users/{uuid}",
+        "permission": "staff.write",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/staff-users/{uuid}",
+        "permission": "staff.write",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/staff-users/{uuid}",
+        "permission": "staff.write",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/staff-users/{uuid}",
+        "permission": "staff.write",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/staff-users/{uuid}",
+        "permission": "staff.write",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/staff-users/{uuid}/reset-password",
+        "permission": "staff.write",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 404
+    },
+    {
+        "route": "POST /api/v1/admin/staff-users/{uuid}/reset-password",
+        "permission": "staff.write",
+        "role": "CEO",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/staff-users/{uuid}/reset-password",
+        "permission": "staff.write",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/staff-users/{uuid}/reset-password",
+        "permission": "staff.write",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/staff-users/{uuid}/reset-password",
+        "permission": "staff.write",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/staff-users/{uuid}/reset-password",
+        "permission": "staff.write",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "POST /api/v1/admin/staff-users/{uuid}/reset-password",
+        "permission": "staff.write",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/roles",
+        "permission": "role.read",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/roles",
+        "permission": "role.read",
+        "role": "CEO",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/roles",
+        "permission": "role.read",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/roles",
+        "permission": "role.read",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/roles",
+        "permission": "role.read",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/roles",
+        "permission": "role.read",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/roles",
+        "permission": "role.read",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/audit-logs",
+        "permission": "audit.read",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/audit-logs",
+        "permission": "audit.read",
+        "role": "CEO",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/audit-logs",
+        "permission": "audit.read",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/audit-logs",
+        "permission": "audit.read",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/audit-logs",
+        "permission": "audit.read",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/audit-logs",
+        "permission": "audit.read",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/audit-logs",
+        "permission": "audit.read",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/settings",
+        "permission": "settings.read",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/settings",
+        "permission": "settings.read",
+        "role": "CEO",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/settings",
+        "permission": "settings.read",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/settings",
+        "permission": "settings.read",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/settings",
+        "permission": "settings.read",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/settings",
+        "permission": "settings.read",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/settings",
+        "permission": "settings.read",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/settings/{key}",
+        "permission": "settings.write",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 422
+    },
+    {
+        "route": "PATCH /api/v1/admin/settings/{key}",
+        "permission": "settings.write",
+        "role": "CEO",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/settings/{key}",
+        "permission": "settings.write",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/settings/{key}",
+        "permission": "settings.write",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/settings/{key}",
+        "permission": "settings.write",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/settings/{key}",
+        "permission": "settings.write",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "PATCH /api/v1/admin/settings/{key}",
+        "permission": "settings.write",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/health/queue",
+        "permission": "system.health_queue",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/health/queue",
+        "permission": "system.health_queue",
+        "role": "CEO",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/health/queue",
+        "permission": "system.health_queue",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/health/queue",
+        "permission": "system.health_queue",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/health/queue",
+        "permission": "system.health_queue",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/health/queue",
+        "permission": "system.health_queue",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/health/queue",
+        "permission": "system.health_queue",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/contributions",
+        "permission": "report.finance",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/reports/payouts",
+        "permission": "report.finance",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/reports/reinsertions",
+        "permission": "report.finance",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/reports/referrals",
+        "permission": "report.finance",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/reports/risk",
+        "permission": "report.risk",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/reports/security",
+        "permission": "report.security",
+        "role": "SUPER_ADMIN",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/reports/contributions",
+        "permission": "report.finance",
+        "role": "CEO",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/reports/payouts",
+        "permission": "report.finance",
+        "role": "CEO",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/reports/reinsertions",
+        "permission": "report.finance",
+        "role": "CEO",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/reports/referrals",
+        "permission": "report.finance",
+        "role": "CEO",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/reports/risk",
+        "permission": "report.risk",
+        "role": "CEO",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/reports/security",
+        "permission": "report.security",
+        "role": "CEO",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/reports/contributions",
+        "permission": "report.finance",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/payouts",
+        "permission": "report.finance",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/reinsertions",
+        "permission": "report.finance",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/referrals",
+        "permission": "report.finance",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/risk",
+        "permission": "report.risk",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/security",
+        "permission": "report.security",
+        "role": "NETWORK_ADMIN",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/contributions",
+        "permission": "report.finance",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/payouts",
+        "permission": "report.finance",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/reinsertions",
+        "permission": "report.finance",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/referrals",
+        "permission": "report.finance",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/risk",
+        "permission": "report.risk",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/security",
+        "permission": "report.security",
+        "role": "IDENTITY_OFFICER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/contributions",
+        "permission": "report.finance",
+        "role": "TREASURER",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/reports/payouts",
+        "permission": "report.finance",
+        "role": "TREASURER",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/reports/reinsertions",
+        "permission": "report.finance",
+        "role": "TREASURER",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/reports/referrals",
+        "permission": "report.finance",
+        "role": "TREASURER",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/reports/risk",
+        "permission": "report.risk",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/security",
+        "permission": "report.security",
+        "role": "TREASURER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/contributions",
+        "permission": "report.finance",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/payouts",
+        "permission": "report.finance",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/reinsertions",
+        "permission": "report.finance",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/referrals",
+        "permission": "report.finance",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/risk",
+        "permission": "report.risk",
+        "role": "RISK_MANAGER",
+        "allowed": true,
+        "status": 200
+    },
+    {
+        "route": "GET /api/v1/admin/reports/security",
+        "permission": "report.security",
+        "role": "RISK_MANAGER",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/contributions",
+        "permission": "report.finance",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/payouts",
+        "permission": "report.finance",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/reinsertions",
+        "permission": "report.finance",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/referrals",
+        "permission": "report.finance",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/risk",
+        "permission": "report.risk",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    },
+    {
+        "route": "GET /api/v1/admin/reports/security",
+        "permission": "report.security",
+        "role": "MEMBER_WELFARE",
+        "allowed": false,
+        "status": 403
+    }
+]

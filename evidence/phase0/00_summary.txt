@@ -1,0 +1,11 @@
+# 2026-12-02T23:17Z · Windows NT 10.0 · PHP 8.2.9
+
+[PASS] Monorepo + backend/src + tests folders exist
+[PASS] Composer available
+[PASS] composer.json valid
+[PASS] composer install succeeds
+[PASS] PHPUnit runs (Unit suite green)
+[PASS] .env and vendor/ are git-ignored
+[PASS] No secret files tracked by git
+
+PHASE 0 EVIDENCE: PASS

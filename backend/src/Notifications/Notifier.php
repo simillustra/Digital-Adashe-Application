@@ -39,12 +39,23 @@ final class Notifier
         return $id;
     }
 
+    /**
+     * Queue a message to a staff recipient (e.g. security.alert). notification.PersonalIdentityId is NOT NULL in
+     * the schema, so there is no notification row; callers audit the send instead.
+     */
+    public function queueToStaff(NotificationMessage $message): void
+    {
+        $this->queue->push(new SendNotificationJob(null, $message));
+    }
+
     /** Worker side: execute one job. */
     public function handle(SendNotificationJob $job): NotificationResult
     {
         $result = $this->service->send($job->message);
-        $this->repository->markResult($job->notificationId, $result->success, $result->providerMessageId,
-            $result->error, DbTime::format($this->clock->now()));
+        if ($job->notificationId !== null) {
+            $this->repository->markResult($job->notificationId, $result->success, $result->providerMessageId,
+                $result->error, DbTime::format($this->clock->now()));
+        }
         return $result;
     }
 }

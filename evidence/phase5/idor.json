@@ -1,0 +1,36 @@
+[
+    {
+        "request": "GET /api/v1/board-contributions/{B} with A's token",
+        "status": 404,
+        "body": {
+            "error": {
+                "code": "NOT_FOUND",
+                "message": "Board Contribution not found.",
+                "details": []
+            }
+        }
+    },
+    {
+        "request": "GET /api/v1/board-contributions/{B}/status with A's token",
+        "status": 404,
+        "body": {
+            "error": {
+                "code": "NOT_FOUND",
+                "message": "Board Contribution not found.",
+                "details": []
+            }
+        }
+    },
+    {
+        "request": "GET /api/v1/me/board-contributions with A's token",
+        "status": 200,
+        "uuids": [
+            "15644349-c105-4b5d-910e-aaeb9961eec6"
+        ],
+        "contains_B": false
+    },
+    {
+        "request": "GET /api/v1/admin/board-contributions/{B} with A's member token",
+        "status": 401
+    }
+]

@@ -9,7 +9,7 @@ use Adashe\Infrastructure\Queue\JobInterface;
 final class SendNotificationJob implements JobInterface
 {
     public function __construct(
-        public readonly int $notificationId,
+        public readonly ?int $notificationId,   // null: staff recipient, no notification row (schema needs a member)
         public readonly NotificationMessage $message,
     ) {
     }

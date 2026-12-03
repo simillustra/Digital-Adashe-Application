@@ -1,0 +1,19 @@
+# Phase 4 PHPUnit log — 2026-12-03T10:56Z — PHP 8.2.9 — exit 0
+
+PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.2.9
+Configuration: C:\laragon\www\digital-adashe.io\backend\phpunit.xml
+
+.....                                                               5 / 5 (100%)
+
+Time: 01:01.626, Memory: 16.00 MB
+
+Phase4Critical (Adashe\Tests\Integration\Http\Phase4Critical)
+ ✔ T 1 advance to l 3 pays 7500
+ ✔ T 2 l2 without referral pays nothing
+ ✔ T 3 l2 with referral pays 1250
+ ✔ T 4 l9 reinsertion credits 370000 and creates new bc
+ ✔ T 5 mark paid rejects non ready and replay is safe
+
+OK (5 tests, 673 assertions)
