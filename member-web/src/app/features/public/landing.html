@@ -1,0 +1,72 @@
+<a class="app-skip" href="#main">Skip to content</a>
+<header class="app-public-top">
+  <a routerLink="/" class="app-brand" aria-label="Digital Adashe home">
+    <span class="app-brand-mark" aria-hidden="true"><i class="mdi mdi-account-group"></i></span><span class="app-brand-word">Digital Adashe</span>
+  </a>
+  <nav class="ms-auto d-flex align-items-center gap-2" aria-label="Account">
+    @if (auth.isLoggedIn()) {
+      <a routerLink="/app/dashboard" class="btn btn-brand btn-touch">My dashboard</a>
+    } @else {
+      <a routerLink="/login" class="btn btn-outline-brand btn-touch" data-testid="landing-login">Login</a>
+      <a routerLink="/register" class="btn btn-brand btn-touch d-none d-sm-inline-flex">Join</a>
+    }
+  </nav>
+</header>
+
+<main id="main">
+  <section class="app-hero" id="about">
+    <div class="container">
+      <div class="row align-items-center g-4">
+        <div class="col-lg-7">
+          <span class="app-eyebrow">Digital Adashe Cooperative</span>
+          <h1 class="app-hero-title">Save together. Rise together.</h1>
+          <p class="app-hero-lead">A transparent, cooperative savings circle. See your board position, your contribution and your reinsertion status at a glance — every amount comes straight from the cooperative's ledger.</p>
+          <div class="d-flex flex-wrap gap-2">
+            <a routerLink="/register" class="btn btn-gold btn-touch btn-lg" data-testid="landing-join"><i class="mdi mdi-account-plus" aria-hidden="true"></i> Join the cooperative</a>
+            <a routerLink="/login" class="btn btn-outline-light btn-touch btn-lg"><i class="mdi mdi-login" aria-hidden="true"></i> Login</a>
+          </div>
+        </div>
+        <div class="col-lg-5 d-none d-lg-block" aria-hidden="true">
+          <div class="app-hero-art">
+            <span class="app-hero-seat app-hero-seat-top"><i class="mdi mdi-account"></i></span>
+            <span class="app-hero-seat app-hero-seat-l"><i class="mdi mdi-account"></i></span>
+            <span class="app-hero-seat app-hero-seat-r"><i class="mdi mdi-account"></i></span>
+            <span class="app-hero-shield"><i class="mdi mdi-shield-crown"></i></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="container py-5" id="how-it-works" data-reveal>
+    <h2 class="h3 fw-bold text-center mb-4">How it works</h2>
+    <ol class="app-steps list-unstyled">
+      @for (s of steps; track s.title; let i = $index) {
+        <li class="app-step">
+          <span class="app-step-icon" aria-hidden="true"><i class="mdi" [class]="'mdi ' + s.icon"></i></span>
+          <span class="app-step-n">Step {{ i + 1 }}</span>
+          <h3 class="h5 fw-semibold">{{ s.title }}</h3>
+          <p class="text-muted mb-0">{{ s.text }}</p>
+        </li>
+      }
+    </ol>
+  </section>
+
+  <section class="app-trust" data-reveal aria-label="Trust">
+    <div class="container d-flex flex-wrap justify-content-center gap-4 text-center">
+      <span><i class="mdi mdi-domain" aria-hidden="true"></i> Registered cooperative</span>
+      <span><i class="mdi mdi-shield-check" aria-hidden="true"></i> Security Committee oversight</span>
+      <span><i class="mdi mdi-card-account-details-outline" aria-hidden="true"></i> Verified identities (KYC)</span>
+      <span><i class="mdi mdi-scale-balance" aria-hidden="true"></i> Every action audited</span>
+    </div>
+  </section>
+</main>
+
+<footer class="app-footer">
+  <div class="container d-flex flex-wrap gap-3 justify-content-between">
+    <span>© {{ year }} Digital Adashe Cooperative</span>
+    <nav class="d-flex gap-3" aria-label="Footer">
+      <a routerLink="/about">About</a><a routerLink="/how-it-works">How it works</a><a routerLink="/login">Login</a><a routerLink="/register">Join</a>
+    </nav>
+  </div>
+</footer>

@@ -1,0 +1,54 @@
+<app-auth-card title="Create your account" subtitle="Join the cooperative in a minute.">
+  <form #formEl (ngSubmit)="submit()" novalidate>
+    @if (errors.general(); as g) { <div class="alert alert-danger py-2" role="alert" data-testid="register-error">{{ g }}</div> }
+    <div class="mb-3">
+      <label class="form-label" for="r-name">Full name</label>
+      <input id="r-name" name="FullName" class="form-control" autocomplete="name" [(ngModel)]="model.FullName" required
+        [class.is-invalid]="errors.field('FullName')" aria-describedby="r-name-err" data-testid="reg-name">
+      <div id="r-name-err" class="invalid-feedback">{{ errors.field('FullName') }}</div>
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="r-phone">Phone number</label>
+      <input id="r-phone" name="Phone" class="form-control" type="tel" inputmode="tel" autocomplete="tel" placeholder="+2348012345678"
+        [(ngModel)]="model.Phone" required [class.is-invalid]="errors.field('Phone')" aria-describedby="r-phone-err" data-testid="reg-phone">
+      <div id="r-phone-err" class="invalid-feedback">{{ errors.field('Phone') }}</div>
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="r-email">Email <span class="text-muted small">(optional)</span></label>
+      <input id="r-email" name="Email" class="form-control" type="email" inputmode="email" autocomplete="email" [(ngModel)]="model.Email"
+        [class.is-invalid]="errors.field('Email')" aria-describedby="r-email-err" data-testid="reg-email">
+      <div id="r-email-err" class="invalid-feedback">{{ errors.field('Email') }}</div>
+    </div>
+    <div class="row g-2 mb-3">
+      <div class="col-12 col-sm-5">
+        <label class="form-label" for="r-idtype">ID type</label>
+        <select id="r-idtype" name="GovIdType" class="form-select" [(ngModel)]="model.GovIdType" [class.is-invalid]="errors.field('GovIdType')" data-testid="reg-idtype">
+          @for (t of govIdTypes; track t.value) { <option [value]="t.value">{{ t.label }}</option> }
+        </select>
+      </div>
+      <div class="col-12 col-sm-7">
+        <label class="form-label" for="r-idnum">ID number</label>
+        <input id="r-idnum" name="GovIdNumber" class="form-control" autocomplete="off" [(ngModel)]="model.GovIdNumber" required
+          [class.is-invalid]="errors.field('GovIdNumber')" aria-describedby="r-idnum-err" data-testid="reg-idnumber">
+        <div id="r-idnum-err" class="invalid-feedback">{{ errors.field('GovIdNumber') }}</div>
+      </div>
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="r-pw">Password</label>
+      <input id="r-pw" name="Password" class="form-control" type="password" autocomplete="new-password" [(ngModel)]="model.Password" required
+        [class.is-invalid]="errors.field('Password')" aria-describedby="r-pw-hint r-pw-err" data-testid="reg-password">
+      <div id="r-pw-hint" class="form-text">At least 8 characters.</div>
+      <div id="r-pw-err" class="invalid-feedback">{{ errors.field('Password') }}</div>
+    </div>
+    <div class="mb-4">
+      <label class="form-label" for="r-pw2">Confirm password</label>
+      <input id="r-pw2" name="PasswordConfirmation" class="form-control" type="password" autocomplete="new-password" [(ngModel)]="model.PasswordConfirmation" required
+        [class.is-invalid]="errors.field('PasswordConfirmation')" aria-describedby="r-pw2-err" data-testid="reg-password2">
+      <div id="r-pw2-err" class="invalid-feedback">{{ errors.field('PasswordConfirmation') }}</div>
+    </div>
+    <button type="submit" class="btn btn-brand btn-touch w-100" [disabled]="busy()" [attr.aria-busy]="busy()" data-testid="reg-submit">
+      @if (busy()) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> } Create account
+    </button>
+  </form>
+  <p class="text-center mt-4 mb-0">Already a member? <a routerLink="/login" class="app-link-touch">Sign in</a></p>
+</app-auth-card>

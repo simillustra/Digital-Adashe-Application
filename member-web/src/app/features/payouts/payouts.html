@@ -1,0 +1,44 @@
+<section class="app-page">
+  <app-page-header title="Payouts" subtitle="Every payout calculated for your boards, as recorded in the ledger." />
+  <div class="app-chip-scroller mb-3" role="group" aria-label="Filter by status">
+    @for (s of statuses; track s.value) {
+      <button type="button" class="app-filter-chip" [class.active]="current() === s.value" [attr.aria-pressed]="current() === s.value"
+        (click)="setStatus(s.value)" [attr.data-testid]="'payout-filter-' + (s.value || 'all')">{{ s.label }}</button>
+    }
+  </div>
+
+  @if (payouts.loading()) { <app-skeleton [rows]="3" [height]="64" /> }
+  @else if (payouts.error()) { <app-error-state [failure]="payouts.error()" (retry)="payouts.load()" /> }
+  @else if (payouts.data(); as page) {
+    @if (!page.data.length) {
+      <app-empty-state icon="mdi-cash-multiple" title="No payouts yet" message="Each level your board reaches is paid out here." />
+    } @else {
+      <div class="app-card p-0 d-none d-md-block" [class.app-refreshing]="payouts.refreshing()">
+        <div class="table-responsive app-sticky-head"><table class="table app-table mb-0" data-testid="payout-table">
+          <thead><tr><th scope="col">Level</th><th scope="col">Board</th><th scope="col" class="text-end">Gross</th><th scope="col" class="text-end">Fee</th>
+            <th scope="col" class="text-end">Net</th><th scope="col">Status</th><th scope="col">Date</th></tr></thead>
+          <tbody>@for (p of page.data; track p.Uuid) {
+            <tr [attr.data-testid]="'payout-' + p.Uuid"><td><strong>{{ p.Level }}</strong>@if (p.IsReferralBonus) { <span class="app-mini-tag">referral bonus</span> }</td>
+              <td><a [routerLink]="['/app/boards', p.BoardContributionUuid]">{{ p.BoardName }}</a></td>
+              <td class="text-end font-mono">{{ p.GrossAmount | naira }}</td><td class="text-end font-mono">{{ p.ReinsertionFee ? (p.ReinsertionFee | naira) : '—' }}</td>
+              <td class="text-end font-mono fw-semibold">{{ p.NetAmount | naira }}</td>
+              <td><app-status-chip [status]="p.Status" /></td><td class="text-nowrap">{{ (p.PaidAt ?? p.CreatedAt) | when }}</td></tr>
+          }</tbody>
+        </table></div>
+      </div>
+      <ul class="list-unstyled d-md-none app-row-cards" data-testid="payout-cards">
+        @for (p of page.data; track p.Uuid; let i = $index) {
+          <li class="app-card" appAnimate="fadeInUp" [animateIndex]="i" [attr.data-testid]="'payout-card-' + p.Uuid">
+            <div class="d-flex align-items-center gap-2">
+              <span class="app-amount me-auto">{{ p.NetAmount | naira }}</span><app-status-chip [status]="p.Status" />
+            </div>
+            <div class="small"><strong>{{ p.Level }}</strong> · <a [routerLink]="['/app/boards', p.BoardContributionUuid]">{{ p.BoardName }}</a>@if (p.IsReferralBonus) { <span class="app-mini-tag">referral bonus</span> }</div>
+            @if (p.ReinsertionFee) { <div class="small text-muted">Gross {{ p.GrossAmount | naira }} − reinsertion fee {{ p.ReinsertionFee | naira }}</div> }
+            <div class="small text-muted">{{ (p.PaidAt ?? p.CreatedAt) | when }}</div>
+          </li>
+        }
+      </ul>
+      <app-pager [meta]="page.meta" (page)="goPage($event)" />
+    }
+  }
+</section>

@@ -1,0 +1,27 @@
+# Phase 7 member endpoints — tests/Integration/Http/MemberApiTest.php (testdox)
+PHPUnit 9.6.17 by Sebastian Bergmann and contributors.
+
+Member Api (Adashe\Tests\Integration\Http\MemberApi)
+ ✔ Profile shows read only identity and never the full gov id number
+ ✔ Patch me updates editable fields only and is audited
+ ✔ Patch me validation
+ ✔ Change password ends other sessions and is audited
+ ✔ L 2 referral bonus is visible to the member exactly as calculated and paid
+ ✔ No referral means no l 2 bonus in the member view
+ ✔ L 9 reinsertion shows net 370000 in wallet payouts history and status
+ ✔ Notifications list read and read all
+ ✔ Benefit catalogue and claim require verified kyc and an active item
+ ✔ Another members bc tree history and referrals answer like a missing one
+ ✔ Every member route needs a member token and rejects staff tokens
+ ✔ Suspended member is locked out
+
+Open Api Contract (Adashe\Tests\Integration\Http\OpenApiContract)
+ ✔ Every api route is documented and every operation is routed
+ ✔ Every api v 1 operation is still present
+ ✔ Every admin operation documents its permission and admin security
+ ✔ Swagger ui and contract are served in dev
+ ✔ Docs are hidden in production
+
+Time: 00:02.102, Memory: 12.00 MB
+
+OK (17 tests, 445 assertions)

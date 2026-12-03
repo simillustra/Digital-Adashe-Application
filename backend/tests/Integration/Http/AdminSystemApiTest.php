@@ -223,7 +223,7 @@ final class AdminSystemApiTest extends ApiTestCase
         $this->assertSame(['status', 'checks', 'version', 'timestamp'], array_keys($h['json']));
         $this->assertSame('ok', $h['json']['status']);
         $this->assertSame('ok', $h['json']['checks']['database']);
-        $this->assertSame('1.0.0', $h['json']['version']);
+        $this->assertSame('1.1.0', $h['json']['version']);
         $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/', $h['json']['timestamp']);
 
         $q = $this->call('GET', '/api/v1/health/queue', null, self::bearer($this->adminToken('SUPER_ADMIN')));

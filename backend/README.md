@@ -139,9 +139,28 @@ Every admin route needs an admin token **and** one permission; roles are bundles
 First Super Admin (then invite everyone else through the API):
 
 ```bash
-php bin/db.php migrate                                   # applies 0031
+php bin/db.php migrate                                   # applies up to 0032
 composer admin:create -- --email=you@example.org --name="Your Name" --role=SUPER_ADMIN
 composer test:phase5                                     # role matrix, IDOR, OpenAPI contract, admin endpoints
+```
+
+## Member API (Phase 7 — additive to `api-v1.0`)
+
+Endpoints the member web needs, added **additively** (no `api-v1.0` operation was renamed, removed or retyped —
+`tests/Integration/Http/OpenApiContractTest.php` fails if one disappears; list in `openapi/api-v1.0.operations.txt`).
+Contract version `1.1.0`. Details and decisions: [`PHASE7_NOTES.md`](PHASE7_NOTES.md).
+
+| Group | Endpoints (`/api/v1/…`, member token) |
+|---|---|
+| Profile | `me` (GET, PATCH — email, next of kin, bank details; audited), `me/password` (current + new; other sessions end; audited) |
+| Wallet & payouts | `me/wallet`, `me/wallet/transactions`, `me/payouts` |
+| Notifications | `me/notifications` (`meta.unread`), `me/notifications/{id}/read`, `me/notifications/read-all` (audited) |
+| Board Contribution | `board-contributions/{uuid}/tree?depth=1..4` (`IsYou` per seat), `/history`, `/referrals` (`meta.referral_bonus`) |
+| Benefits | `me/benefits`, `me/benefit-claims` (GET, POST — KYC VERIFIED; audited) |
+
+```bash
+php bin/db.php migrate        # 0032: auth_session.RevokedReason += PASSWORD_CHANGED
+composer test                 # includes tests/Integration/Http/MemberApiTest.php
 ```
 
 ## Evidence scripts

@@ -84,6 +84,71 @@ final class AuthValidator
         return $out;
     }
 
+    /**
+     * PATCH /me (Phase 7) — partial update: only the keys present are validated and returned.
+     * Editable per Web PRD §7.9: Email, next of kin, bank details. FullName, Phone and GovId are read-only
+     * (unknown keys are ignored, never mass-assigned). Bank details are one set: BankName, BankAccountNumber
+     * and BankAccountName are sent together (all three, or all three null to clear them).
+     * An empty string or null clears an optional field.
+     * @param array<string,mixed> $in
+     * @return array<string,?string>
+     */
+    public static function profile(array $in): array
+    {
+        $v = new self($in);
+        $out = [];
+        if (array_key_exists('Email', $in)) {
+            $out['Email'] = $v->email('Email');
+        }
+        foreach (['NextOfKinName' => fn() => $v->name('NextOfKinName', false),
+                  'NextOfKinPhone' => fn() => $v->phone('NextOfKinPhone', false),
+                  'NextOfKinRelation' => fn() => $v->text('NextOfKinRelation', 2, 50)] as $field => $rule) {
+            if (array_key_exists($field, $in)) {
+                $out[$field] = $rule();
+            }
+        }
+        $bank = ['BankName', 'BankAccountNumber', 'BankAccountName'];
+        $sent = array_values(array_filter($bank, fn(string $f) => array_key_exists($f, $in)));
+        if ($sent !== []) {
+            $values = [
+                'BankName' => $v->text('BankName', 2, 100),
+                'BankAccountNumber' => $v->accountNumber('BankAccountNumber'),
+                'BankAccountName' => $v->name('BankAccountName', false),
+            ];
+            $filled = array_filter($values, fn(?string $x) => $x !== null);
+            if (count($sent) !== 3 || ($filled !== [] && count($filled) !== 3)) {
+                foreach ($bank as $f) {
+                    if (!isset($values[$f]) && !isset($v->errors[$f])) {
+                        $v->errors[$f][] = 'Bank details must be sent together: BankName, BankAccountNumber and BankAccountName.';
+                    }
+                }
+            }
+            $out += $values;
+        }
+        if ($out === [] && $v->errors === []) {
+            $v->errors['_'] = ['Send at least one editable field: Email, NextOfKinName, NextOfKinPhone, NextOfKinRelation, BankName, BankAccountNumber, BankAccountName.'];
+        }
+        $v->throwIfErrors();
+        return $out;
+    }
+
+    /**
+     * POST /me/password (Phase 7) — same password policy as register / reset.
+     * @param array<string,mixed> $in
+     * @return array{CurrentPassword:string,Password:string}
+     */
+    public static function changePassword(array $in): array
+    {
+        $v = new self($in);
+        $current = $v->presentString('CurrentPassword', self::PASSWORD_MAX);
+        $new = $v->newPassword('Password', 'PasswordConfirmation');
+        if ($current !== null && $new !== null && hash_equals($current, $new)) {
+            $v->errors['Password'][] = 'The new password must be different from the current one.';
+        }
+        $v->throwIfErrors();
+        return ['CurrentPassword' => (string) $current, 'Password' => (string) $new];
+    }
+
     /** Normalise a phone for lookups (same rule as validation). */
     public static function normalisePhone(string $raw): string
     {
@@ -176,6 +241,36 @@ final class AuthValidator
         }
         if (!in_array($s, $allowed, true)) {
             $this->errors[$field][] = "The $field must be one of: " . implode(', ', $allowed) . '.';
+            return null;
+        }
+        return $s;
+    }
+
+    /** Optional free text without control characters or < > (null / '' = not given). */
+    private function text(string $field, int $min, int $max): ?string
+    {
+        $s = $this->str($field);
+        $s = $s === null ? null : trim((string) preg_replace('/\s+/u', ' ', $s));
+        if ($s === null || $s === '') {
+            return null;
+        }
+        if (preg_match('/[\p{Cc}<>]/u', $s) || mb_strlen($s) < $min || mb_strlen($s) > $max) {
+            $this->errors[$field][] = "The $field must be $min–$max characters without control characters or < >.";
+            return null;
+        }
+        return $s;
+    }
+
+    /** Bank account number: digits only, 6–20 (column is VARCHAR(20); no bank-specific format is in the PRDs). */
+    private function accountNumber(string $field): ?string
+    {
+        $s = $this->str($field);
+        $s = $s === null ? null : (string) preg_replace('/\s+/', '', $s);
+        if ($s === null || $s === '') {
+            return null;
+        }
+        if (!preg_match('/^\d{6,20}$/', $s)) {
+            $this->errors[$field][] = "The $field must be 6–20 digits.";
             return null;
         }
         return $s;

@@ -1,0 +1,27 @@
+# openapi.yaml: api-v1.0 (end of Phase 5) vs Phase 7 — additive check
+info.version: 1.0.0 -> 1.1.0
+operations: 52 -> 67  (removed: 0, added: 15)
+removed operations: none
+changed v1.0 operations: ['POST /api/v1/auth/password/forgot']
+  (POST /api/v1/auth/password/forgot: example only — a malformed example string 'Message: If the account exists\n a reset link has been sent.: null' was repaired)
+changed v1.0 schemas: ['TokenPair', 'Me'] (Me: 3 malformed keys 'DECIMAL(15: null / 2): null' removed; TokenPair: 2 malformed keys removed — no field, type or required list changed). Also: components.responses.Health example version 1.0.0 -> 1.1.0.
+assertions: every v1.0 schema keeps its required list, type and properties: OK
+
+added operations:
+   GET /api/v1/board-contributions/{uuid}/history
+   GET /api/v1/board-contributions/{uuid}/referrals
+   GET /api/v1/board-contributions/{uuid}/tree
+   GET /api/v1/me
+   GET /api/v1/me/benefit-claims
+   GET /api/v1/me/benefits
+   GET /api/v1/me/notifications
+   GET /api/v1/me/payouts
+   GET /api/v1/me/wallet
+   GET /api/v1/me/wallet/transactions
+   PATCH /api/v1/me
+   POST /api/v1/me/benefit-claims
+   POST /api/v1/me/notifications/read-all
+   POST /api/v1/me/notifications/{id}/read
+   POST /api/v1/me/password
+
+added schemas: ['BcHistoryEvent', 'MemberBenefitClaim', 'MemberBenefitItem', 'MemberNotification', 'MemberPayout', 'MemberProfile', 'MemberProfileUpdate', 'MemberTreeNode', 'Referral', 'Wallet', 'WalletTransaction', 'WalletTransactionType']

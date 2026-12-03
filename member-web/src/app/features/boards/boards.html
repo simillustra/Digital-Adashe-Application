@@ -1,0 +1,55 @@
+<section class="app-page">
+  <app-page-header title="My Boards" subtitle="Every Board Contribution you hold.">
+    <button type="button" class="btn btn-gold btn-touch d-none d-lg-inline-flex" (click)="createBoard()" data-testid="create-bc">
+      <i class="mdi mdi-plus" aria-hidden="true"></i> New Board Contribution</button>
+  </app-page-header>
+
+  <div class="app-chip-scroller mb-3" role="group" aria-label="Filter boards">
+    @for (f of filters; track f.value) {
+      <button type="button" class="app-filter-chip" [class.active]="current() === f.value" [attr.aria-pressed]="current() === f.value"
+        (click)="setFilter(f.value)" [attr.data-testid]="f.testid">{{ f.label }}</button>
+    }
+  </div>
+
+  @if (boards.loading()) {
+    <div class="row g-3">@for (i of [1,2]; track i) { <div class="col-12 col-md-6"><app-skeleton [rows]="1" [height]="190" /></div> }</div>
+  } @else if (boards.error()) {
+    <app-error-state [failure]="boards.error()" (retry)="boards.load()" />
+  } @else if (boards.data(); as page) {
+    @if (!page.data.length) {
+      <app-empty-state icon="mdi-account-group-outline" [title]="current() ? 'No ' + current().toLowerCase() + ' boards' : 'You have no board yet'"
+        message="Start your first board to take your seat in the matrix.">
+        <button type="button" class="btn btn-gold btn-touch" (click)="createBoard()" data-testid="start-first">Start your first board</button>
+      </app-empty-state>
+    } @else {
+      <div class="row g-3" [class.app-refreshing]="boards.refreshing()" data-testid="board-list">
+        @for (b of page.data; track b.Uuid; let i = $index) {
+          <div class="col-12 col-md-6 col-xxl-4" appAnimate="fadeInUp" [animateIndex]="i">
+            <article class="app-card app-board-card h-100" [attr.data-testid]="'board-' + b.Uuid">
+              <a class="stretched-link" [routerLink]="['/app/boards', b.Uuid]" [attr.aria-label]="'Open ' + b.BoardName + ' board, cycle ' + b.CycleNumber"></a>
+              <div class="d-flex gap-3 align-items-start">
+                <app-level-badge [level]="b.CurrentLevel" [boardName]="b.BoardName" size="md" />
+                <div class="min-w-0 flex-grow-1">
+                  <h2 class="h5 fw-bold mb-0">{{ b.BoardName }} <span class="text-muted fw-normal">· {{ b.CurrentLevel }}</span></h2>
+                  <div class="small text-muted mb-2">Cycle #{{ b.CycleNumber }}</div>
+                  <div class="d-flex flex-wrap gap-1">
+                    <app-status-chip [status]="b.Status" />
+                    <app-status-chip [status]="b.ContributionStatus" label="Contribution" />
+                  </div>
+                </div>
+              </div>
+              <div class="d-flex align-items-center gap-2 mt-3 flex-wrap">
+                <span class="me-auto"><strong data-testid="partners">{{ b.TotalPartnersUnder }}</strong><span class="text-muted"> partners under</span></span>
+                <span class="app-code" data-testid="referral-code">{{ b.ReferralCode }}</span>
+                <app-copy-button class="app-above-link" [text]="b.ReferralCode" what="referral code" [compact]="true" />
+              </div>
+            </article>
+          </div>
+        }
+      </div>
+      <app-pager [meta]="page.meta" (page)="goPage($event)" />
+    }
+  }
+
+  <button type="button" class="app-fab d-lg-none" (click)="createBoard()" aria-label="New Board Contribution" data-testid="create-bc-fab"><i class="mdi mdi-plus" aria-hidden="true"></i></button>
+</section>

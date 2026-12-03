@@ -1,0 +1,149 @@
+<section class="app-page">
+  @if (board.loading()) {
+    <app-skeleton [rows]="1" [height]="140" /><app-skeleton [rows]="2" [height]="120" />
+  } @else if (board.error()) {
+    <app-page-header title="Board" [crumbs]="[{ label: 'Boards', link: '/app/boards' }, { label: 'Not found' }]" back="/app/boards" />
+    @if (board.error()?.status === 404) {
+      <app-empty-state icon="mdi-help-circle-outline" title="Board not found" message="This Board Contribution does not exist or is not yours.">
+        <a routerLink="/app/boards" class="btn btn-brand btn-touch">Back to my boards</a></app-empty-state>
+    } @else { <app-error-state [failure]="board.error()" (retry)="retry()" /> }
+  } @else if (board.data(); as d) {
+    <app-page-header [title]="d.bc.BoardName + ' · ' + d.bc.CurrentLevel" back="/app/boards"
+      [crumbs]="[{ label: 'Boards', link: '/app/boards' }, { label: short(d.bc.Uuid), link: '/app/boards/' + d.bc.Uuid }, { label: activeLabel() }]" />
+
+    <article class="app-card mb-3" appAnimate="fadeInUp" data-testid="board-header">
+      <div class="d-flex flex-column flex-sm-row gap-3 align-items-center align-items-sm-start">
+        <app-level-badge [level]="d.bc.CurrentLevel" [boardName]="d.bc.BoardName" size="lg" [labelled]="true" />
+        <div class="flex-grow-1 text-center text-sm-start">
+          <div class="d-flex flex-wrap gap-2 justify-content-center justify-content-sm-start mb-2">
+            <app-status-chip [status]="d.status.ContributionStatus" label="Contribution" data-testid="detail-contribution" />
+            <app-status-chip [status]="d.status.ReinsertionStatus" label="Reinsertion" data-testid="detail-reinsertion" />
+            <app-status-chip [status]="d.bc.Status" />
+          </div>
+          <div class="text-muted">Cycle #{{ d.bc.CycleNumber }} · <strong class="text-body">{{ d.bc.TotalPartnersUnder }}</strong> partners under you</div>
+          <div class="d-flex align-items-center gap-2 mt-2 justify-content-center justify-content-sm-start flex-wrap">
+            <span class="small text-muted">Referral code</span><span class="app-code" data-testid="detail-code">{{ d.bc.ReferralCode }}</span>
+            <app-copy-button [text]="d.bc.ReferralCode" what="referral code" [compact]="true" />
+            @if (canShare) { <button type="button" class="btn btn-outline-brand btn-touch btn-sm" (click)="share(d.bc.ReferralCode)" aria-label="Share referral code"><i class="mdi mdi-share-variant" aria-hidden="true"></i></button> }
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <div class="app-tabs" role="tablist" aria-label="Board sections" (keydown)="onTabKey($event)">
+      @for (t of tabs; track t.id) {
+        <button type="button" role="tab" class="app-tab" [id]="'tab-' + t.id" [class.active]="active() === t.id" [attr.aria-selected]="active() === t.id"
+          [attr.aria-controls]="'panel-' + t.id" [tabIndex]="active() === t.id ? 0 : -1" (click)="select(t.id)" [attr.data-testid]="'tab-' + t.id">
+          <i class="mdi" [class]="'mdi ' + t.icon" aria-hidden="true"></i><span>{{ t.label }}</span>
+        </button>
+      }
+    </div>
+
+    <div class="app-card app-tab-panel" role="tabpanel" [id]="'panel-' + active()" [attr.aria-labelledby]="'tab-' + active()" tabindex="0">
+      @switch (active()) {
+        @case ('overview') {
+          <div class="row g-4" data-testid="panel-overview">
+            <div class="col-12 col-lg-6">
+              <h2 class="h6 fw-bold">Status</h2>
+              <dl class="app-dl">
+                <dt>Contribution status</dt><dd><app-status-chip [status]="d.status.ContributionStatus" /></dd>
+                <dt>Reinsertion status</dt><dd><app-status-chip [status]="d.status.ReinsertionStatus" /></dd>
+                <dt>Board status</dt><dd>{{ d.bc.Status | humanize }}</dd>
+                <dt>Level</dt><dd>{{ d.bc.CurrentLevel }} · {{ d.bc.BoardName }}</dd>
+                <dt>Upline</dt><dd>@if (d.bc.Upline; as u) { <span class="font-mono">{{ u.ReferralCode }}</span> } @else { — }</dd>
+                <dt>You have referred</dt><dd>{{ d.bc.HasReferred ? 'Yes' : 'Not yet' }}</dd>
+              </dl>
+            </div>
+            <div class="col-12 col-lg-6">
+              <h2 class="h6 fw-bold">Key dates</h2>
+              <dl class="app-dl">
+                <dt>Created</dt><dd>{{ d.bc.CreatedAt | when }}</dd>
+                <dt>Contribution received</dt><dd>{{ d.status.ContributionReceivedAt | when }}</dd>
+                <dt>Reinserted</dt><dd>{{ d.status.ReinsertedAt | when }}</dd>
+                @if (d.status.ReinsertedToBcUuid; as to) { <dt>New cycle</dt><dd><a [routerLink]="['/app/boards', to]" data-testid="reinserted-to">{{ short(to) }}</a></dd> }
+                @if (d.bc.ReinsertedFrom; as from) { <dt>Previous cycle</dt><dd><a [routerLink]="['/app/boards', from.Uuid]">{{ short(from.Uuid) }} (cycle {{ from.CycleNumber }})</a></dd> }
+              </dl>
+            </div>
+            <div class="col-12">
+              <h2 class="h6 fw-bold">Payouts on this board</h2>
+              @if (!payouts().length) { <p class="text-muted mb-0">No payouts yet.</p> }
+              @else {
+                <ul class="list-unstyled app-amounts mb-0" data-testid="overview-payouts">
+                  @for (p of payouts(); track p.PayoutUuid) {
+                    <li><span class="me-auto">{{ p.Level }}@if (p.IsReferralBonus) { <span class="small text-muted"> · referral bonus</span> }</span>
+                      <span class="font-mono fw-semibold">{{ p.NetAmount | naira }}</span>
+                      <app-status-chip [status]="p.paid ? 'PAID' : 'CALCULATED'" /></li>
+                  }
+                </ul>
+              }
+            </div>
+          </div>
+        }
+        @case ('tree') {
+          <div data-testid="panel-tree"><app-board-tree [rootBcUuid]="d.bc.Uuid" [depth]="2" /></div>
+        }
+        @case ('history') {
+          <div data-testid="panel-history">
+            @if (history.loading()) { <app-skeleton [rows]="3" [height]="56" /> }
+            @else if (history.error()) { <app-error-state [failure]="history.error()" (retry)="history.load()" /> }
+            @else {
+              <ol class="app-timeline list-unstyled mb-0">
+                @for (e of history.data(); track $index) {
+                  <li [attr.data-event]="e.Event">
+                    <span class="app-timeline-dot" aria-hidden="true"><i class="mdi" [class]="'mdi ' + (eventUi[e.Event]?.icon ?? 'mdi-circle-small')"></i></span>
+                    <div class="min-w-0">
+                      <div class="fw-semibold">{{ eventUi[e.Event]?.title(e) ?? e.Event }}</div>
+                      @if (e.NetAmount !== undefined && e.NetAmount !== null) {
+                        <div class="small"><span class="font-mono fw-semibold">{{ e.NetAmount | naira }}</span>
+                          @if (e.ReinsertionFee) { <span class="text-muted"> · gross {{ e.GrossAmount | naira }} − reinsertion fee {{ e.ReinsertionFee | naira }}</span> }</div>
+                      }
+                      @if (e.ReinsertedToBcUuid) { <a class="small" [routerLink]="['/app/boards', e.ReinsertedToBcUuid]">Open the new cycle</a> }
+                      <div class="small text-muted">{{ e.At | when }}</div>
+                    </div>
+                  </li>
+                }
+              </ol>
+            }
+          </div>
+        }
+        @case ('referrals') {
+          <div data-testid="panel-referrals">
+            @if (referrals.loading()) { <app-skeleton [rows]="2" [height]="56" /> }
+            @else if (referrals.error()) { <app-error-state [failure]="referrals.error()" (retry)="referrals.load()" /> }
+            @else if (referrals.data(); as r) {
+              <div class="app-bonus mb-3" data-testid="referral-bonus">
+                <i class="mdi mdi-gift-outline fs-3" aria-hidden="true"></i>
+                <div class="me-auto">
+                  <div class="fw-semibold">L2 referral bonus</div>
+                  @if (r.meta.referral_bonus; as b) {
+                    <div class="small"><span class="font-mono fw-semibold">{{ b.NetAmount | naira }}</span> · calculated {{ b.CreatedAt | day }}@if (b.PaidAt) { · paid {{ b.PaidAt | day }} }</div>
+                  } @else if (r.meta.has_referred) {
+                    <div class="small text-muted">You have referred someone: the bonus is calculated when this board reaches L2.</div>
+                  } @else {
+                    <div class="small text-muted">Share your referral code: the L2 bonus applies only if this board has referred someone.</div>
+                  }
+                </div>
+                @if (r.meta.referral_bonus; as b) { <app-status-chip [status]="b.Status" /> }
+              </div>
+              @if (!r.data.length) {
+                <app-empty-state icon="mdi-account-multiple-plus-outline" title="No referrals yet" message="People who join with your code appear here.">
+                  <app-copy-button [text]="d.bc.ReferralCode" what="referral code" />
+                </app-empty-state>
+              } @else {
+                <ul class="list-unstyled app-people mb-0" data-testid="referral-list">
+                  @for (p of r.data; track p.ReferredBcUuid) {
+                    <li><span class="app-avatar-sm" aria-hidden="true">{{ p.ReferredMemberName.charAt(0) }}</span>
+                      <span class="me-auto min-w-0"><span class="d-block text-truncate fw-semibold">{{ p.ReferredMemberName }}</span>
+                        <span class="small text-muted">Joined {{ p.CreatedAt | day }}</span></span>
+                      @if (p.ReferredBoardName && p.ReferredCurrentLevel) { <span class="small text-muted text-nowrap">{{ p.ReferredBoardName }} · {{ p.ReferredCurrentLevel }}</span> }
+                    </li>
+                  }
+                </ul>
+              }
+            }
+          </div>
+        }
+      }
+    </div>
+  }
+</section>

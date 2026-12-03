@@ -1,0 +1,111 @@
+<section class="app-page">
+  <app-page-header title="Profile" />
+  @if (profile.loading()) { <app-skeleton [rows]="3" [height]="140" /> }
+  @else if (profile.error()) { <app-error-state [failure]="profile.error()" (retry)="profile.load()" /> }
+  @else if (profile.data(); as p) {
+    <div class="row g-3">
+      <div class="col-12 col-lg-5">
+        <section class="app-card h-100" aria-labelledby="who-h" data-testid="profile-readonly">
+          <h2 id="who-h" class="h6 fw-bold">Your identity</h2>
+          <dl class="app-dl mb-0">
+            <dt>Full name</dt><dd data-testid="profile-name">{{ p.FullName }}</dd>
+            <dt>Phone</dt><dd>{{ p.Phone }}</dd>
+            <dt>Government ID</dt><dd>{{ p.GovIdType }} ending {{ p.GovIdNumberLast4 }}</dd>
+            <dt>KYC status</dt><dd><app-status-chip [status]="p.KycStatus" data-testid="profile-kyc" /></dd>
+            <dt>Member since</dt><dd>{{ p.CreatedAt | day }}</dd>
+          </dl>
+          <p class="small text-muted mt-3 mb-0"><i class="mdi mdi-lock-outline" aria-hidden="true"></i> To change these details, contact the cooperative office.</p>
+        </section>
+      </div>
+
+      <div class="col-12 col-lg-7">
+        <section class="app-card mb-3" aria-labelledby="contact-h">
+          <h2 id="contact-h" class="h6 fw-bold">Contact & next of kin</h2>
+          <form (ngSubmit)="saveContact()" novalidate data-testid="contact-form">
+            @if (contactErrors.general(); as g) { <div class="alert alert-danger py-2" role="alert">{{ g }}</div> }
+            <div class="mb-3">
+              <label class="form-label" for="p-email">Email</label>
+              <input id="p-email" name="Email" class="form-control" type="email" autocomplete="email" [(ngModel)]="contact.Email"
+                [class.is-invalid]="contactErrors.field('Email')" aria-describedby="p-email-err" data-testid="profile-email">
+              <div id="p-email-err" class="invalid-feedback">{{ contactErrors.field('Email') }}</div>
+            </div>
+            <div class="row g-2">
+              <div class="col-12 col-md-6 mb-2">
+                <label class="form-label" for="p-nok">Next of kin</label>
+                <input id="p-nok" name="NextOfKinName" class="form-control" autocomplete="off" [(ngModel)]="contact.NextOfKinName"
+                  [class.is-invalid]="contactErrors.field('NextOfKinName')" aria-describedby="p-nok-err" data-testid="profile-nok">
+                <div id="p-nok-err" class="invalid-feedback">{{ contactErrors.field('NextOfKinName') }}</div>
+              </div>
+              <div class="col-12 col-md-6 mb-2">
+                <label class="form-label" for="p-rel">Relationship</label>
+                <input id="p-rel" name="NextOfKinRelation" class="form-control" autocomplete="off" [(ngModel)]="contact.NextOfKinRelation"
+                  [class.is-invalid]="contactErrors.field('NextOfKinRelation')" aria-describedby="p-rel-err">
+                <div id="p-rel-err" class="invalid-feedback">{{ contactErrors.field('NextOfKinRelation') }}</div>
+              </div>
+            </div>
+            <div class="mb-3">
+              <label class="form-label" for="p-nokp">Next of kin phone</label>
+              <input id="p-nokp" name="NextOfKinPhone" class="form-control" type="tel" inputmode="tel" placeholder="+2348012345678" [(ngModel)]="contact.NextOfKinPhone"
+                [class.is-invalid]="contactErrors.field('NextOfKinPhone')" aria-describedby="p-nokp-err">
+              <div id="p-nokp-err" class="invalid-feedback">{{ contactErrors.field('NextOfKinPhone') }}</div>
+            </div>
+            <button type="submit" class="btn btn-brand btn-touch" [disabled]="savingContact()" [attr.aria-busy]="savingContact()" data-testid="save-contact">
+              @if (savingContact()) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> } Save</button>
+          </form>
+        </section>
+
+        <section class="app-card mb-3" aria-labelledby="bank-h">
+          <h2 id="bank-h" class="h6 fw-bold">Bank details <span class="small text-muted fw-normal">— where payouts are sent</span></h2>
+          <form (ngSubmit)="saveBank()" novalidate data-testid="bank-form">
+            <div class="mb-2">
+              <label class="form-label" for="b-name">Bank</label>
+              <input id="b-name" name="BankName" class="form-control" autocomplete="off" [(ngModel)]="bank.BankName" data-testid="bank-name">
+            </div>
+            <div class="row g-2 mb-3">
+              <div class="col-12 col-md-5">
+                <label class="form-label" for="b-num">Account number</label>
+                <input id="b-num" name="BankAccountNumber" class="form-control font-mono" inputmode="numeric" autocomplete="off" [(ngModel)]="bank.BankAccountNumber" data-testid="bank-number">
+              </div>
+              <div class="col-12 col-md-7">
+                <label class="form-label" for="b-acct">Account name</label>
+                <input id="b-acct" name="BankAccountName" class="form-control" autocomplete="off" [(ngModel)]="bank.BankAccountName" data-testid="bank-account-name">
+              </div>
+            </div>
+            <button type="submit" class="btn btn-outline-brand btn-touch" data-testid="save-bank"><i class="mdi mdi-bank-outline" aria-hidden="true"></i> Update bank details</button>
+          </form>
+        </section>
+
+        <section class="app-card mb-3" aria-labelledby="pw-h">
+          <h2 id="pw-h" class="h6 fw-bold">Change password</h2>
+          <form (ngSubmit)="changePassword()" novalidate data-testid="password-form">
+            @if (pwErrors.general(); as g) { <div class="alert alert-danger py-2" role="alert">{{ g }}</div> }
+            <div class="mb-2">
+              <label class="form-label" for="pw-cur">Current password</label>
+              <input id="pw-cur" name="CurrentPassword" class="form-control" type="password" autocomplete="current-password" [(ngModel)]="pw.current"
+                [class.is-invalid]="pwErrors.field('CurrentPassword')" aria-describedby="pw-cur-err" data-testid="pw-current">
+              <div id="pw-cur-err" class="invalid-feedback">{{ pwErrors.field('CurrentPassword') }}</div>
+            </div>
+            <div class="row g-2 mb-3">
+              <div class="col-12 col-md-6">
+                <label class="form-label" for="pw-new">New password</label>
+                <input id="pw-new" name="Password" class="form-control" type="password" autocomplete="new-password" [(ngModel)]="pw.next"
+                  [class.is-invalid]="pwErrors.field('Password')" aria-describedby="pw-new-err" data-testid="pw-new">
+                <div id="pw-new-err" class="invalid-feedback">{{ pwErrors.field('Password') }}</div>
+              </div>
+              <div class="col-12 col-md-6">
+                <label class="form-label" for="pw-conf">Confirm new password</label>
+                <input id="pw-conf" name="PasswordConfirmation" class="form-control" type="password" autocomplete="new-password" [(ngModel)]="pw.confirm"
+                  [class.is-invalid]="pwErrors.field('PasswordConfirmation')" aria-describedby="pw-conf-err" data-testid="pw-confirm">
+                <div id="pw-conf-err" class="invalid-feedback">{{ pwErrors.field('PasswordConfirmation') }}</div>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-brand btn-touch" [disabled]="savingPw()" [attr.aria-busy]="savingPw()" data-testid="pw-submit">
+              @if (savingPw()) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> } Change password</button>
+          </form>
+        </section>
+
+        <button type="button" class="btn btn-outline-danger btn-touch w-100" (click)="logout()" data-testid="profile-logout"><i class="mdi mdi-logout" aria-hidden="true"></i> Logout</button>
+      </div>
+    </div>
+  }
+</section>

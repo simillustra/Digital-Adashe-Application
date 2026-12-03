@@ -1,0 +1,62 @@
+<app-top-bar title="Home" />
+<ion-content class="app-page">
+  <ion-refresher slot="fixed" (ionRefresh)="refresh($event)" data-testid="refresher"><ion-refresher-content /></ion-refresher>
+  <div class="app-pad">
+    <h1 class="app-greeting" data-testid="greeting">Hello, {{ auth.firstName() }}</h1>
+    @if (stale() && data(); as d) {
+      <p class="app-stale" role="status" data-testid="stale-note"><i class="mdi mdi-history" aria-hidden="true"></i> Last updated {{ d.savedAt | when }}</p>
+    }
+
+    @if (auth.me()?.KycStatus === 'PENDING' && !kycDismissed()) {
+      <div class="app-banner app-banner-warn" role="status" data-testid="kyc-banner">
+        <i class="mdi mdi-clock-outline" aria-hidden="true"></i>
+        <div><strong>Verification pending.</strong> Our team is checking your identity. You can create a Board Contribution once you are verified.
+          <a routerLink="/tabs/profile" class="app-link">Complete verification</a></div>
+        <button type="button" class="app-icon-btn" (click)="kycDismissed.set(true)" aria-label="Dismiss"><i class="mdi mdi-close" aria-hidden="true"></i></button>
+      </div>
+    }
+
+    @if (loading()) {
+      <app-skeleton [rows]="1" [height]="230" /><app-skeleton [rows]="2" [height]="80" />
+    } @else if (error()) {
+      <app-error-state [failure]="error()" (retry)="load()" />
+    } @else if (data(); as d) {
+      @if (hero(d); as h) {
+        <article class="app-card app-hero" data-testid="position-hero" [attr.data-bc]="h.Uuid">
+          <app-level-badge [level]="h.CurrentLevel" [boardName]="h.BoardName" size="lg" [labelled]="true" />
+          <div class="app-hero-label">Your position</div>
+          <h2 class="app-hero-board" data-testid="hero-board">{{ h.BoardName }} · {{ h.CurrentLevel }}</h2>
+          <div class="app-chips app-chips-center">
+            <app-status-chip [status]="d.heroStatus?.ContributionStatus ?? h.ContributionStatus" label="Contribution" data-testid="hero-contribution" />
+            <app-status-chip [status]="d.heroStatus?.ReinsertionStatus" label="Reinsertion" data-testid="hero-reinsertion" />
+          </div>
+          <p class="app-hero-partners"><strong data-testid="hero-partners">{{ h.TotalPartnersUnder }}</strong> partners under you</p>
+          <button type="button" class="app-btn app-btn-primary app-btn-block" (click)="viewTree(h.Uuid)" data-testid="view-tree">
+            <i class="mdi mdi-family-tree" aria-hidden="true"></i> View tree</button>
+        </article>
+      } @else {
+        <div class="app-card"><app-empty-state icon="mdi-account-group-outline" title="No board yet" message="Create your first Board Contribution from the Boards tab.">
+          <a routerLink="/tabs/boards" class="app-btn app-btn-gold">Go to Boards</a></app-empty-state></div>
+      }
+
+      <div class="app-stats" data-testid="quick-stats">
+        <div class="app-stat" data-testid="stat-wallet"><i class="mdi mdi-wallet" aria-hidden="true"></i><span class="app-stat-label">Wallet balance</span><span class="app-stat-value">{{ d.me.WalletBalance | naira }}</span></div>
+        <div class="app-stat" data-testid="stat-contributed"><i class="mdi mdi-hand-coin" aria-hidden="true"></i><span class="app-stat-label">Total contributed</span><span class="app-stat-value">{{ d.me.TotalContributed | naira }}</span></div>
+        <div class="app-stat" data-testid="stat-payouts"><i class="mdi mdi-cash-multiple" aria-hidden="true"></i><span class="app-stat-label">Total payouts</span><span class="app-stat-value">{{ d.me.TotalPayoutReceived | naira }}</span></div>
+        <div class="app-stat" data-testid="stat-active"><i class="mdi mdi-account-group" aria-hidden="true"></i><span class="app-stat-label">Active boards</span><span class="app-stat-value">{{ d.activeCount }}</span></div>
+      </div>
+
+      <section class="app-card" aria-labelledby="recent-h">
+        <h2 id="recent-h" class="app-section-title">Recent activity</h2>
+        @if (!d.recent.length) { <p class="app-muted">Nothing yet.</p> }
+        <ul class="app-list" data-testid="recent-activity">
+          @for (n of d.recent; track n.Id) {
+            <li><a [routerLink]="link(n.TemplateKey)" class="app-row" [class.app-unread]="!n.IsRead">
+              <span class="app-row-main"><strong>{{ n.Title }}</strong><span class="app-muted app-small">{{ n.CreatedAt | when }}</span></span>
+              <i class="mdi mdi-chevron-right" aria-hidden="true"></i></a></li>
+          }
+        </ul>
+      </section>
+    }
+  </div>
+</ion-content>

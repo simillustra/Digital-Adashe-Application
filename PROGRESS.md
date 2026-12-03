@@ -20,7 +20,7 @@
 | 4 | Progression / Payouts / Reinsertion | `IN PROGRESS` (T1–T5 green locally 2026-12-03, `evidence/phase4/`; awaiting gate review; Phases 0–3 not yet PASSED) | — | |
 | 5 | RBAC + OpenAPI freeze | `IN PROGRESS` (all deliverables built, 188 tests green in sandbox; awaiting local run, gate review, tag `api-v1.0`) | — | |
 | 6 | Admin Web | `IN PROGRESS` (all deliverables built; e2e 22/22 + unit 27/27 green in sandbox; awaiting local run, gate review — Phase 5 / `api-v1.0` still open) | — | |
-| 7 | Member Web | `NOT STARTED` | — | |
+| 7 | Member Web | `IN PROGRESS` (all deliverables built; additive member API + 13 backend tests, 201 OK; e2e 30/30 ×2 + unit 37/37 in sandbox; awaiting local run, gate review — Phase 5 / `api-v1.0` still open) | — | |
 | 8 | Mobile (Ionic + Capacitor) | `NOT STARTED` | — | |
 | 9 | Hardening / E2E / Security | `NOT STARTED` | — | |
 
@@ -416,36 +416,47 @@
 
 **Goal:** Member-facing Angular 20 web app.
 
-**Status:** `NOT STARTED`  
-**Depends on:** Phase 5 PASSED (Phase 6 recommended)  
-**Started:** —  
+**Status:** `IN PROGRESS` (built and verified in sandbox; awaiting local run + gate review)  
+**Depends on:** Phase 5 PASSED (Phase 6 recommended) — ⚠️ **not yet met**; built on explicit instruction (see `member-web/PHASE7_NOTES.md` §1)  
+**Started:** 2026-12-03  
 **Passed:** —
 
 ### Checklist
 
-- [ ] Auth: register / login / forgot password
-- [ ] Dashboard: Position hero (badge, contribution + reinsertion status)
-- [ ] My Boards list + Board detail (overview / tree / history / referrals)
-- [ ] Wallet + payouts
-- [ ] Benefits + claim
-- [ ] Notifications
-- [ ] Profile
-- [ ] Board tree highlights current user
-- [ ] Mobile: horizontal snap tree behaviour per Responsive PRD
-- [ ] `animate.css` + `prefers-reduced-motion` respected
-- [ ] SweetAlert2 + `@mdi/font`
-- [ ] Client uses frozen OpenAPI only
+- [x] API-first: member endpoints the PRDs list but `api-v1.0` lacked added **additively** before any UI — 15 operations, migration 0032, `MemberApiTest` (12) + contract test (every v1.0 operation still present); owner decisions on benefits (KYC VERIFIED) and change-password recorded in `backend/PHASE7_NOTES.md` §2
+- [x] Auth: register / login / forgot password (+ reset page reading `#token=`; safe `returnUrl`)
+- [x] Dashboard: Position hero (badge, BoardName · Level, Contribution + Reinsertion status from `GET …/status`, partners under, "View full tree"); KYC banner; quick stats; recent activity
+- [x] My Boards list + Board detail (Overview / Tree / History / Referrals); create BC with the PRD SweetAlert2 flow
+- [x] Wallet + payouts (amounts exactly as the ledger: L2 1250 only with HasReferred = 1 … L9 375000 − 5000 = 370000)
+- [x] Benefits + claim (confirm → API → toast; my claims)
+- [x] Notifications (unread, mark one / all, bell badge) + Profile (read-only identity, email/next of kin, bank with confirmation, change password, logout confirm)
+- [x] Board tree highlights current user ("You": gold ring + label + one pulse; path emphasised)
+- [x] Mobile: horizontal scroll-snap tree (one column per generation, "You" centred), bottom sheet on tap — per Responsive PRD
+- [x] `animate.css` + `prefers-reduced-motion` respected (no animate.css class at all under reduce — e2e-verified)
+- [x] SweetAlert2 + `@mdi/font` (+ Inter self-hosted, Bootstrap 5.3)
+- [x] Safe-area insets; bottom tab bar < 992 px, sidebar ≥ 992 px; touch targets ≥ 44 px; inputs ≥ 16 px
+- [x] Client uses the OpenAPI contract only (`npm run api:check`)
+- [ ] Local run on dev machine (`php bin/db.php migrate`, `composer test`, `npm install`, `npm run test:ci`, `npm run e2e`)
+- [ ] Human gate review (open questions Q2, Q21–Q23 in `member-web/PHASE7_NOTES.md` §6)
 
 ### Evidence
 
 | Item | Link / path | Notes |
 |------|-------------|-------|
-| Screenshots (dashboard, tree, mobile) | | |
-| Manual E2E notes: register → KYC → create BC → status | | |
+| Screenshots (dashboard, tree, mobile) | `evidence/phase7/screenshots/` | desktop 1366 px ×20 (landing, register validation, login error, forgot, dashboard, boards + "Copied!", tree, side panel, history, referrals, create-BC error, wallet, benefit confirm, benefits, notifications, bank confirm, profile, dashboard after reinsertion, payout ladder, reinsertion history); mobile 375 px ×6 (login, dashboard + bottom nav, payout cards, scroll-snap tree, bottom sheet, create dialog) |
+| E2E notes: register → KYC → create BC → status | `evidence/phase7/e2e.log` | **30 passed** twice in a row (Playwright, real backend through the dev proxy, desktop + 375 px): register → KYC pending banner; KYC-pending create refused in the dialog; verified member creates a BC → "Your new position is now active at Bronze-3"; hero status = `GET …/status`; L2 bonus 1250 PAID; L9 ladder → 370000; reduced motion; axe on 11 screens |
+| Backend tests | `evidence/phase7/phpunit_full.txt`, `phpunit_member_api.txt` | `OK (201 tests, 5063 assertions)`; testdox of the 12 member tests + 5 contract tests |
+| OpenAPI additive check | `evidence/phase7/openapi_additive_check.txt` | 52 → 67 operations, 0 removed, v1.0 schemas keep required/type/properties |
+| Unit tests | `evidence/phase7/unit-tests.log` | `TOTAL: 37 SUCCESS` (Karma, ChromeHeadless) |
+| Build / API types | `evidence/phase7/build.log`, `api-check.log` | 0 warnings, initial 950 kB raw / 165 kB transfer; `✔ API types match openapi.yaml` |
+| Decisions / scope | `member-web/PHASE7_NOTES.md`, `member-web/README.md`, `backend/PHASE7_NOTES.md` | not built: statement PDF (no endpoint — Q22), charts, pull-to-refresh, service worker, illustrated avatars |
 
 ### Notes / blockers
 
-_…_
+- **Gate order:** Phase 5 not PASSED, `api-v1.0` not tagged. Tag the 1.0.0 contract; 1.1.0 (this phase) is a strict superset — `OpenApiContractTest::testEveryApiV1OperationIsStillPresent` guards it.
+- `admin-web/src/app/core/api/schema.d.ts` regenerated for contract 1.1.0 (admin build + 27 unit tests still green).
+- Backend `.env`: `PASSWORD_RESET_URL` now points to the member web (`http://localhost:4300/reset-password` in `.env.example`); for the e2e run raise `RATE_LIMIT_AUTH_PER_MINUTE` / `RATE_LIMIT_API_PER_MINUTE` (README).
+- Accessibility: muted text `#5C636A` instead of the PRD's `#6C757D` (AA on tinted surfaces).
 
 ---
 
@@ -453,38 +464,42 @@ _…_
 
 **Goal:** iOS/Android app on same API.
 
-**Status:** `NOT STARTED`  
-**Depends on:** Phase 5 PASSED (Phases 6–7 recommended)  
-**Started:** —  
+**Status:** `IN PROGRESS` (built and verified in sandbox; native emulator boot must be run locally — `mobile/PHASE8_NOTES.md` §6)  
+**Depends on:** Phase 5 PASSED (Phases 6–7 recommended) — ⚠️ **not yet ticked**; built on explicit instruction (see `mobile/PHASE8_NOTES.md` §1)  
+**Started:** 2026-12-03  
 **Passed:** —
 
 ### Checklist
 
-- [ ] Ionic 8 + Angular 20 + Capacitor
-- [ ] Tabs: Home, Boards, Wallet, Benefits, Profile
-- [ ] Login / register
-- [ ] Home position hero
-- [ ] Boards list + FAB create BC (Swal confirm)
-- [ ] Board detail + horizontal snap tree
-- [ ] Wallet
-- [ ] Secure token storage
-- [ ] Haptics on success actions
-- [ ] Share / copy referral via Capacitor
-- [ ] Offline banner + cached dashboard (read-only)
-- [ ] Push hooks (provider may be stubbed)
-- [ ] SweetAlert2 `heightAuto: false`
-- [ ] Emulator/device build boots and logs in against backend
+- [x] Ionic 8 + Angular 20 + Capacitor (8.x — "6+"; `android/` + `ios/` projects generated and synced)
+- [x] Tabs: Home, Boards, Wallet, Benefits, Profile
+- [x] Login / register (+ welcome ×3 with Skip, forgot password; optional biometric prompt once after first login; lock screen)
+- [x] Home position hero (badge ≥ 88 px, contribution + reinsertion chips, partners, View tree; 2×2 stats; recent; pull-to-refresh)
+- [x] Boards list + FAB create BC (Swal confirm — PRD wording, ₦5,000; Idempotency-Key)
+- [x] Board detail + horizontal snap tree (seat 72 px, "You" highlighted, seat → bottom sheet; Overview · Tree · History · Referrals)
+- [x] Wallet (balance; All · Payouts · Other) · Benefits (2-col grid, claim confirm) · Profile (edit, bank w/ confirm, password, about, notifications)
+- [x] Secure token storage (refresh → Keychain/Keystore `whenUnlockedThisDeviceOnly`; access in memory; logout clears all)
+- [x] Haptics on success actions
+- [x] Share / copy referral via Capacitor
+- [x] Offline banner + cached dashboard (read-only; mutations refused before leaving the device)
+- [x] Push hooks (provider stubbed: in-context permission, tap → screen; token sink device-only — open question Q24)
+- [x] SweetAlert2 `heightAuto: false`
+- [ ] Emulator/device build boots and logs in against backend — **pending local run** (sandbox cannot download Gradle/Android SDK)
 
 ### Evidence
 
 | Item | Link / path | Notes |
 |------|-------------|-------|
-| Emulator/device screenshots | | |
-| Build command + success log | | |
+| Emulator/device screenshots | _pending — attach from `mobile/PHASE8_NOTES.md` §6_ | phone-size web screenshots: `evidence/phase8/screenshots/` (19) |
+| Build command + success log | `evidence/phase8/build-production.log` | `npm run build` (within budgets); native: `npm run build:android-emulator` — `evidence/phase8/android-gradle-sandbox.log` shows the sandbox network block |
+| Unit tests | `evidence/phase8/unit-tests.log` | 23/23 (secure store, logout, offline restore, biometric lock, interceptor, push, deep links, tree) |
+| E2E vs real backend | `evidence/phase8/e2e-run1.log`, `e2e-run2.log` | 15/15 twice: live Home vs API, Create BC end-to-end, tree + sheet, L9 370000 = 375000 − 5000, claim, logout clears storage, offline |
+| Contract | `evidence/phase8/api-check.log` | generated types match `openapi.yaml` 1.1.0; no backend change |
 
 ### Notes / blockers
 
-_…_
+- Native build + emulator login (deliverable 10) must be run on a machine with Android Studio / Xcode — checklist in `mobile/PHASE8_NOTES.md` §6.
+- Q24: no PRD endpoint for push device tokens; tokens kept on device until `POST /me/devices` (additive) is decided.
 
 ---
 
@@ -563,6 +578,7 @@ _…_
 
 | Date | Phase | What was done | Result |
 |------|------:|---------------|--------|
+| 2026-12-03 | 7 | Member API added additively (15 operations, migration 0032, MemberApiTest; contract 1.1.0 ⊃ 1.0.0) then Member Web (Angular 20): auth, dashboard Position hero, boards + detail (Overview/Tree/History/Referrals), wallet, payouts, benefits, notifications, profile; board tree with "You" + mobile scroll-snap + bottom sheet; reduced motion; bottom nav / sidebar / safe areas | Backend 201 OK · e2e 30/30 (×2) · unit 37/37 · build 0 warnings — awaiting local run, gate, and Phase 5 / `api-v1.0` |
 | 2026-12-03 | 6 | Admin Web (Angular 20): login, dashboard, identities + KYC queue, BCs, payouts batch/mark-paid, audit log, staff users; permission-driven menu; Interaction States + responsive (375 px); generated API types + drift check; 27 unit + 22 Playwright e2e (incl. axe) | Sandbox e2e 22/22 · unit 27/27 · build 0 warnings — awaiting local run, gate, and Phase 5 / `api-v1.0` |
 | 2026-12-03 | 5 | Admin API surface (39 admin + health routes), permission-based RBAC, staff refresh/logout/password/invite, migration 0031, 4 templates, single openapi.yaml + Swagger UI, RoleMatrix/IDOR/OpenAPI contract + 5 admin test classes | Sandbox 188/188 OK — awaiting local run, gate, tag `api-v1.0` |
 | 2026-12-03 | 4 | Local run 3: `composer evidence:phase4` | **5/5 green** locally, progression 4.9 s |

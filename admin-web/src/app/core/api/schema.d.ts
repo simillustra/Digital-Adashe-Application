@@ -214,6 +214,291 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The authenticated member's profile (Phase 7, additive)
+         * @description Added in Phase 7 (API-First PRD §4 catalogue lists `GET /me`; fields per Web PRD §7.9).
+         *     Everything in `GET /auth/me`, plus next of kin, bank details and the government ID type. The ID number itself is never
+         *     returned: `GovIdNumberLast4` only.
+         */
+        get: operations["meProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update email, next of kin or bank details (Phase 7, additive)
+         * @description Added in Phase 7 (API-First PRD §4 catalogue lists `PATCH /me`; editable fields per Web PRD §7.9).
+         *     Partial update: send only the fields to change; `null` or `""` clears an optional field. FullName, Phone and GovId are
+         *     read-only (unknown fields are ignored). The three bank fields are one set: send all three together (or all three null).
+         *     Audited `PROFILE_UPDATED` with old/new values (bank account number masked to its last 4 digits); nothing is written or
+         *     audited when nothing changes. Returns the updated profile.
+         */
+        patch: operations["meProfileUpdate"];
+        trace?: never;
+    };
+    "/api/v1/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change password (current + new) (Phase 7, additive)
+         * @description Added in Phase 7 (Web PRD §7.9 "Change password flow"; mirrors `POST /admin/auth/password` by owner decision).
+         *     Same policy as register (8–128 characters, confirmation must match, must differ from the current one).
+         *     A wrong current password → 422 on `CurrentPassword` (audited `PASSWORD_CHANGE_FAILED`). On success every OTHER session of
+         *     the member is revoked (their refresh tokens stop working); the current session stays. Audited `PASSWORD_CHANGED`.
+         *     Rate limited like the auth endpoints: 10/min per member.
+         */
+        post: operations["mePasswordChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/wallet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Wallet balance and totals (Detailed Endpoints PRD §3) (Phase 7, additive)
+         * @description `Balance` is `personal_identity.WalletBalance`. `TotalCredited` is the sum of all credits in `wallet_transaction`,
+         *     `TotalWithdrawn` the sum of all debits (as a positive number). Currency is always NGN.
+         */
+        get: operations["meWallet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/wallet/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Wallet transactions, newest first (Detailed Endpoints PRD §3) (Phase 7, additive) */
+        get: operations["meWalletTransactions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/payouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every payout ledger entry of the member, newest first (Detailed Endpoints PRD §3) (Phase 7, additive)
+         * @description Amounts exactly as stored in `payout_ledger` (L2 1250 only if HasReferred = 1 … L9 375000 − 5000 = 370000).
+         */
+        get: operations["mePayouts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The member's notifications, newest first (Detailed Endpoints PRD §3) (Phase 7, additive)
+         * @description `Body` is a plain-text summary (never the rendered email). `meta.unread` (additive) is the member's total unread count,
+         *     for the bell badge.
+         */
+        get: operations["meNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark every notification read (Web PRD §7.8) (Phase 7, additive)
+         * @description Audited `NOTIFICATIONS_READ_ALL` (with the count) when at least one notification changes.
+         */
+        post: operations["meNotificationsReadAll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/notifications/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark one notification read (Detailed Endpoints PRD §3) (Phase 7, additive)
+         * @description Idempotent. Audited `NOTIFICATION_READ` when it changes. Another member's notification → 404 (same as missing).
+         */
+        post: operations["meNotificationRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/board-contributions/{uuid}/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Downline tree under one of the member's BCs (Detailed Endpoints PRD §4) (Phase 7, additive)
+         * @description The binary follow-the-leader downline, `depth` generations below the BC (default 2, max 4). Another member's BC → 404.
+         *     Nodes carry the PRD's `Uuid`, `ReferralCode`, `CurrentLevel`, `Children` plus (additive) `MemberName`, `BoardName`,
+         *     `Status`, `ContributionStatus`, `ReinsertionStatus`, `TotalPartnersUnder`, `Side` and `IsYou` (the seat belongs to the
+         *     caller — Web PRD §6.2 "highlight current user").
+         */
+        get: operations["boardContributionTree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/board-contributions/{uuid}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Level-change and payout history of one of the member's BCs (Detailed Endpoints PRD §4) (Phase 7, additive)
+         * @description Oldest first. Events `LEVEL_ADVANCED`, `PAYOUT_CALCULATED`, `PAYOUT_PAID` (PRD) plus `CREATED` and `REINSERTED` (additive).
+         *     Another member's BC → 404.
+         */
+        get: operations["boardContributionHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/board-contributions/{uuid}/referrals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Members referred with this BC's code (Detailed Endpoints PRD §4) (Phase 7, additive)
+         * @description Oldest first; not paginated (`meta.total`). Another member's BC → 404.
+         *     `BonusAmount` / `BonusPaid` are the `referral_event` columns as stored; their lifecycle is open question Q2
+         *     (PHASE4_NOTES). The bonus a BC actually earns is ONE L2 payout of 1250, only if HasReferred = 1:
+         *     `meta.referral_bonus` is that payout ledger row (null until it exists) and `meta.has_referred` the BC's flag.
+         */
+        get: operations["boardContributionReferrals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/benefits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Active benefit catalogue (Web PRD §7.7) (Phase 7, additive)
+         * @description Added in Phase 7 by owner decision (no PRD defines a member benefits endpoint — Q21, PHASE7_NOTES §2).
+         *     Active items only, with the remaining `StockQuantity` (null = not tracked).
+         */
+        get: operations["meBenefits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/benefit-claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The member's benefit claims, newest first (Phase 7, additive) */
+        get: operations["meBenefitClaims"];
+        put?: never;
+        /**
+         * Claim a benefit (Web PRD §7.7) (Phase 7, additive)
+         * @description Added in Phase 7 by owner decision (Q21, PHASE7_NOTES §2). Creates a `SUBMITTED` claim for staff to process
+         *     (`PATCH /admin/benefit-claims/{uuid}`). Rules: KYC must be VERIFIED (403, same gate as creating a Board Contribution);
+         *     the item must exist (422 VALIDATION_ERROR) and be active (422 BUSINESS_RULE_VIOLATION). Stock is not reserved here:
+         *     staff check and take it at FULFILLED. Audited `BENEFIT_CLAIM_SUBMITTED`.
+         */
+        post: operations["meBenefitClaimSubmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/auth/login": {
         parameters: {
             query?: never;
@@ -1020,7 +1305,7 @@ export interface components {
         TokenPair: {
             /** @description JWT (HS256) */
             AccessToken: string;
-            /** @description Opaque */
+            /** @description Opaque, single use, 30 days */
             RefreshToken: string;
             /**
              * @description Access token lifetime in seconds
@@ -1069,11 +1354,11 @@ export interface components {
             Email: string | null;
             KycStatus: components["schemas"]["KycStatus"];
             AccountStatus: components["schemas"]["AccountStatus"];
-            /** @description NGN */
+            /** @description NGN, DECIMAL(15,2) */
             WalletBalance: number;
-            /** @description NGN */
+            /** @description NGN, DECIMAL(15,2) */
             TotalContributed: number;
-            /** @description NGN */
+            /** @description NGN, DECIMAL(15,2) */
             TotalPayoutReceived: number;
             BoardContributionCount: number;
         };
@@ -1497,6 +1782,216 @@ export interface components {
             /** Format: date-time */
             UpdatedAt?: string;
         };
+        /** @description Phase 7 (additive). Read-only — FullName, Phone, GovIdType, GovIdNumberLast4, KycStatus (Web PRD §7.9). */
+        MemberProfile: {
+            /** Format: uuid */
+            Uuid: string;
+            FullName: string;
+            Phone: components["schemas"]["Phone"];
+            /** Format: email */
+            Email: string | null;
+            /** @enum {string} */
+            GovIdType: "NIN" | "Passport" | "DriversLicense";
+            GovIdNumberLast4: string;
+            KycStatus: components["schemas"]["KycStatus"];
+            /** Format: date-time */
+            KycVerifiedAt?: string | null;
+            AccountStatus: components["schemas"]["AccountStatus"];
+            NextOfKinName: string | null;
+            NextOfKinPhone: string | null;
+            NextOfKinRelation: string | null;
+            BankName: string | null;
+            BankAccountNumber: string | null;
+            BankAccountName: string | null;
+            WalletBalance: components["schemas"]["Money"];
+            TotalContributed: components["schemas"]["Money"];
+            TotalPayoutReceived: components["schemas"]["Money"];
+            BoardContributionCount: number;
+            /** Format: date-time */
+            CreatedAt?: string;
+        };
+        /**
+         * @description Phase 7 (additive). Send only the fields to change; the three bank fields go together.
+         * @example {
+         *       "NextOfKinName": "Emeka Okonkwo",
+         *       "NextOfKinPhone": "+2348098765432",
+         *       "NextOfKinRelation": "Brother",
+         *       "BankName": "Access Bank",
+         *       "BankAccountNumber": "0123456789",
+         *       "BankAccountName": "Adaobi Okonkwo"
+         *     }
+         */
+        MemberProfileUpdate: {
+            /** Format: email */
+            Email?: string | null;
+            NextOfKinName?: string | null;
+            /** @description E.164, e.g. +2348012345678 */
+            NextOfKinPhone?: string | null;
+            NextOfKinRelation?: string | null;
+            BankName?: string | null;
+            BankAccountNumber?: string | null;
+            BankAccountName?: string | null;
+        };
+        /**
+         * @example {
+         *       "Balance": 370000,
+         *       "Currency": "NGN",
+         *       "TotalCredited": 385000,
+         *       "TotalWithdrawn": 15000
+         *     }
+         */
+        Wallet: {
+            Balance: components["schemas"]["Money"];
+            /** @constant */
+            Currency: "NGN";
+            TotalCredited: components["schemas"]["Money"];
+            TotalWithdrawn: components["schemas"]["Money"];
+        };
+        /** @enum {string} */
+        WalletTransactionType: "PAYOUT_CREDIT" | "WITHDRAWAL" | "BENEFIT_DEBIT" | "ADJUSTMENT";
+        WalletTransaction: {
+            /** Format: uuid */
+            Uuid: string;
+            Type: components["schemas"]["WalletTransactionType"];
+            /** @description Signed — credits positive, debits negative. */
+            Amount: number;
+            BalanceAfter: components["schemas"]["Money"];
+            Reference?: string | null;
+            Description: string | null;
+            /** Format: uuid */
+            BoardContributionUuid?: string | null;
+            /** Format: date-time */
+            CreatedAt: string;
+        };
+        /**
+         * @example {
+         *       "Uuid": "3f1c2a9e-1b2c-4d5e-8f90-123456789abc",
+         *       "Level": "L9",
+         *       "BoardName": "Platinum-1",
+         *       "GrossAmount": 375000,
+         *       "ReinsertionFee": 5000,
+         *       "NetAmount": 370000,
+         *       "IsReferralBonus": false,
+         *       "Status": "PAID",
+         *       "PaidAt": "2026-10-10T14:30:00.000Z",
+         *       "BoardContributionUuid": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+         *       "CreatedAt": "2026-10-10T14:30:00.000Z"
+         *     }
+         */
+        MemberPayout: {
+            /** Format: uuid */
+            Uuid: string;
+            Level: components["schemas"]["Level"];
+            BoardName: components["schemas"]["BoardName"];
+            GrossAmount: components["schemas"]["Money"];
+            ReinsertionFee: components["schemas"]["Money"];
+            NetAmount: components["schemas"]["Money"];
+            IsReferralBonus?: boolean;
+            /** @enum {string} */
+            Status: "CALCULATED" | "READY" | "PAID" | "FAILED";
+            /** Format: date-time */
+            PaidAt: string | null;
+            /** Format: uuid */
+            BoardContributionUuid: string;
+            /** Format: date-time */
+            CreatedAt?: string;
+        };
+        MemberNotification: {
+            Id: number;
+            /** @enum {string} */
+            Channel: "IN_APP" | "SMS" | "EMAIL" | "PUSH";
+            /** @description What the notification is about (e.g. payout.credited, kyc.verified) — lets clients link to the related screen. */
+            TemplateKey?: string | null;
+            Title: string;
+            /** @description Plain text. */
+            Body: string;
+            IsRead: boolean;
+            /** Format: date-time */
+            CreatedAt: string;
+        };
+        MemberTreeNode: {
+            /** Format: uuid */
+            Uuid: string;
+            ReferralCode: components["schemas"]["ReferralCode"];
+            CurrentLevel: components["schemas"]["Level"];
+            MemberName?: string;
+            BoardName?: components["schemas"]["BoardName"];
+            Status?: components["schemas"]["BcStatus"];
+            ContributionStatus?: components["schemas"]["ContributionStatus"];
+            /** @enum {string} */
+            ReinsertionStatus?: "IN_PROGRESS" | "DUE_FOR_REINSERTION" | "COMPLETED_AND_REINSERTED";
+            TotalPartnersUnder?: number;
+            /**
+             * @description Position under the parent; null for the root.
+             * @enum {string|null}
+             */
+            Side?: "LEFT" | "RIGHT" | null;
+            /** @description The seat belongs to the authenticated member. */
+            IsYou?: boolean;
+            Children: components["schemas"]["MemberTreeNode"][];
+        };
+        /**
+         * @example {
+         *       "Event": "LEVEL_ADVANCED",
+         *       "From": "L2",
+         *       "To": "L3",
+         *       "At": "2026-10-08T09:00:00.000Z"
+         *     }
+         */
+        BcHistoryEvent: {
+            /** @enum {string} */
+            Event: "CREATED" | "LEVEL_ADVANCED" | "PAYOUT_CALCULATED" | "PAYOUT_PAID" | "REINSERTED";
+            /** Format: date-time */
+            At: string;
+            From?: components["schemas"]["Level"];
+            To?: components["schemas"]["Level"];
+            Level?: components["schemas"]["Level"];
+            GrossAmount?: components["schemas"]["Money"];
+            ReinsertionFee?: components["schemas"]["Money"];
+            NetAmount?: components["schemas"]["Money"];
+            IsReferralBonus?: boolean;
+            /** Format: uuid */
+            PayoutUuid?: string;
+            /** Format: uuid */
+            ReinsertedToBcUuid?: string;
+        };
+        Referral: {
+            /** Format: uuid */
+            ReferredBcUuid: string;
+            ReferredMemberName: string;
+            ReferredCurrentLevel?: components["schemas"]["Level"];
+            ReferredBoardName?: components["schemas"]["BoardName"];
+            BonusAmount: components["schemas"]["Money"];
+            /** @description referral_event.BonusPaid as stored (lifecycle open — Q2). Use meta.referral_bonus for the L2 bonus. */
+            BonusPaid: boolean;
+            /** Format: date-time */
+            CreatedAt: string;
+        };
+        MemberBenefitItem: {
+            Id: number;
+            Name: string;
+            Category: components["schemas"]["BenefitCategory"];
+            Description: string | null;
+            UnitValue: components["schemas"]["Money"] | null;
+            /** @description Remaining stock (null = not tracked). */
+            StockQuantity: number | null;
+        };
+        MemberBenefitClaim: {
+            /** Format: uuid */
+            Uuid: string;
+            BenefitItemId: number;
+            ItemName: string;
+            ItemCategory: components["schemas"]["BenefitCategory"];
+            UnitValue?: components["schemas"]["Money"] | null;
+            Quantity: number;
+            /** @enum {string} */
+            Status: "SUBMITTED" | "APPROVED" | "FULFILLED" | "REJECTED";
+            Notes?: string | null;
+            /** Format: date-time */
+            ProcessedAt?: string | null;
+            /** Format: date-time */
+            CreatedAt: string;
+        };
     };
     responses: {
         /** @description Malformed JSON body (or not a JSON object) */
@@ -1861,7 +2356,7 @@ export interface components {
                         /** @enum {string} */
                         queue?: "ok" | "unknown";
                     };
-                    /** @example 1.0.0 */
+                    /** @example 1.1.0 */
                     version: string;
                     /** Format: date-time */
                     timestamp: string;
@@ -2067,8 +2562,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
-                     *         "Message": "If the account exists",
-                     *         "a reset link has been sent.": null
+                     *         "Message": "If the account exists, a reset link has been sent."
                      *       }
                      *     }
                      */
@@ -2279,6 +2773,497 @@ export interface operations {
                 };
             };
             401: components["responses"]["BcUnauthenticated"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["BcRateLimited"];
+        };
+    };
+    meProfile: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional UUID; echoed back. Non-UUID values are replaced. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MemberProfile"];
+                    };
+                };
+            };
+            401: components["responses"]["BcUnauthenticated"];
+            429: components["responses"]["BcRateLimited"];
+        };
+    };
+    meProfileUpdate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional UUID; echoed back. Non-UUID values are replaced. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberProfileUpdate"];
+            };
+        };
+        responses: {
+            /** @description Updated profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MemberProfile"];
+                    };
+                };
+            };
+            400: components["responses"]["BcMalformedJson"];
+            401: components["responses"]["BcUnauthenticated"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            429: components["responses"]["BcRateLimited"];
+        };
+    };
+    mePasswordChange: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional UUID; echoed back. Non-UUID values are replaced. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    CurrentPassword: string;
+                    Password: components["schemas"]["Password"];
+                    PasswordConfirmation: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["Message"];
+            400: components["responses"]["BcMalformedJson"];
+            401: components["responses"]["BcUnauthenticated"];
+            422: components["responses"]["ValidationError"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    meWallet: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional UUID; echoed back. Non-UUID values are replaced. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Wallet"];
+                    };
+                };
+            };
+            401: components["responses"]["BcUnauthenticated"];
+            429: components["responses"]["BcRateLimited"];
+        };
+    };
+    meWalletTransactions: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive. */
+                type?: components["schemas"]["WalletTransactionType"];
+                page?: components["parameters"]["Page"];
+                per_page?: components["parameters"]["PerPage"];
+            };
+            header?: {
+                /** @description Optional UUID; echoed back. Non-UUID values are replaced. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WalletTransaction"][];
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["BcUnauthenticated"];
+            422: components["responses"]["ValidationError"];
+            429: components["responses"]["BcRateLimited"];
+        };
+    };
+    mePayouts: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive. */
+                status?: "CALCULATED" | "READY" | "PAID" | "FAILED";
+                page?: components["parameters"]["Page"];
+                per_page?: components["parameters"]["PerPage"];
+            };
+            header?: {
+                /** @description Optional UUID; echoed back. Non-UUID values are replaced. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MemberPayout"][];
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["BcUnauthenticated"];
+            422: components["responses"]["ValidationError"];
+            429: components["responses"]["BcRateLimited"];
+        };
+    };
+    meNotifications: {
+        parameters: {
+            query?: {
+                unread_only?: boolean;
+                page?: components["parameters"]["Page"];
+                per_page?: components["parameters"]["PerPage"];
+            };
+            header?: {
+                /** @description Optional UUID; echoed back. Non-UUID values are replaced. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MemberNotification"][];
+                        meta: components["schemas"]["PageMeta"] & {
+                            unread: number;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["BcUnauthenticated"];
+            422: components["responses"]["ValidationError"];
+            429: components["responses"]["BcRateLimited"];
+        };
+    };
+    meNotificationsReadAll: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional UUID; echoed back. Non-UUID values are replaced. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            Updated: number;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["BcUnauthenticated"];
+            429: components["responses"]["BcRateLimited"];
+        };
+    };
+    meNotificationRead: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional UUID; echoed back. Non-UUID values are replaced. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "Id": 101,
+                     *         "IsRead": true
+                     *       }
+                     *     }
+                     */
+                    "application/json": {
+                        data: {
+                            Id: number;
+                            /** @constant */
+                            IsRead: true;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["BcUnauthenticated"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["BcRateLimited"];
+        };
+    };
+    boardContributionTree: {
+        parameters: {
+            query?: {
+                depth?: number;
+            };
+            header?: {
+                /** @description Optional UUID; echoed back. Non-UUID values are replaced. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                uuid: components["parameters"]["BcUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MemberTreeNode"];
+                    };
+                };
+            };
+            401: components["responses"]["BcUnauthenticated"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
+            429: components["responses"]["BcRateLimited"];
+        };
+    };
+    boardContributionHistory: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional UUID; echoed back. Non-UUID values are replaced. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                uuid: components["parameters"]["BcUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BcHistoryEvent"][];
+                    };
+                };
+            };
+            401: components["responses"]["BcUnauthenticated"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["BcRateLimited"];
+        };
+    };
+    boardContributionReferrals: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional UUID; echoed back. Non-UUID values are replaced. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                uuid: components["parameters"]["BcUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Referral"][];
+                        meta: {
+                            total: number;
+                            has_referred: boolean;
+                            referral_bonus: components["schemas"]["MemberPayout"] | null;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["BcUnauthenticated"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["BcRateLimited"];
+        };
+    };
+    meBenefits: {
+        parameters: {
+            query?: {
+                category?: components["schemas"]["BenefitCategory"];
+                page?: components["parameters"]["Page"];
+                per_page?: components["parameters"]["PerPage"];
+            };
+            header?: {
+                /** @description Optional UUID; echoed back. Non-UUID values are replaced. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MemberBenefitItem"][];
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["BcUnauthenticated"];
+            422: components["responses"]["ValidationError"];
+            429: components["responses"]["BcRateLimited"];
+        };
+    };
+    meBenefitClaims: {
+        parameters: {
+            query?: {
+                status?: "SUBMITTED" | "APPROVED" | "FULFILLED" | "REJECTED";
+                page?: components["parameters"]["Page"];
+                per_page?: components["parameters"]["PerPage"];
+            };
+            header?: {
+                /** @description Optional UUID; echoed back. Non-UUID values are replaced. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MemberBenefitClaim"][];
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["BcUnauthenticated"];
+            422: components["responses"]["ValidationError"];
+            429: components["responses"]["BcRateLimited"];
+        };
+    };
+    meBenefitClaimSubmit: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional UUID; echoed back. Non-UUID values are replaced. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    BenefitItemId: number;
+                    /** @default 1 */
+                    Quantity?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Claim submitted */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MemberBenefitClaim"];
+                    };
+                };
+            };
+            400: components["responses"]["BcMalformedJson"];
+            401: components["responses"]["BcUnauthenticated"];
+            403: components["responses"]["KycRequired"];
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["BcRateLimited"];
         };

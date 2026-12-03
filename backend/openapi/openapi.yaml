@@ -1,5 +1,5 @@
 # =============================================================================
-# Digital Adashe Cooperative API — v1.0.0 (OpenAPI 3.1)
+# Digital Adashe Cooperative API — v1.1.0 (OpenAPI 3.1) — v1.0.0 + additive member endpoints (Phase 7)
 #
 # THE single contract for every /api/v1 route (Phase 5). FROZEN at git tag api-v1.0:
 # from now on only ADDITIVE changes (new paths, new optional fields, new enum values
@@ -11,7 +11,7 @@
 openapi: 3.1.0
 info:
   title: Digital Adashe Cooperative API
-  version: 1.0.0
+  version: 1.1.0
   summary: API-first backend for the Digital Adashe Cooperative (members, board contributions, payouts, admin).
   description: |
     Single OpenAPI 3.1 contract for the Digital Adashe Cooperative backend (PRDs: Backend API-First, Detailed API Endpoints v1.1,
@@ -43,6 +43,8 @@ servers:
 tags:
 - name: Auth
 - name: Board Contributions
+- name: Member
+  description: Member profile, wallet, payouts, notifications and benefits (Phase 7 — additive to api-v1.0)
 - name: Admin Auth
   description: Staff login, token refresh, logout, password, me
 - name: Admin Identity & KYC
@@ -250,8 +252,7 @@ paths:
                 $ref: '#/components/schemas/MessageEnvelope'
               example:
                 data:
-                  Message: If the account exists
-                  a reset link has been sent.: null
+                  Message: If the account exists, a reset link has been sent.
         '400':
           $ref: '#/components/responses/MalformedJson'
         '422':
@@ -489,6 +490,645 @@ paths:
                     $ref: '#/components/schemas/PageMeta'
         '401':
           $ref: '#/components/responses/BcUnauthenticated'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/BcRateLimited'
+  /api/v1/me:
+    get:
+      tags:
+      - Member
+      operationId: meProfile
+      summary: The authenticated member's profile (Phase 7, additive)
+      description: |
+        Added in Phase 7 (API-First PRD §4 catalogue lists `GET /me`; fields per Web PRD §7.9).
+        Everything in `GET /auth/me`, plus next of kin, bank details and the government ID type. The ID number itself is never
+        returned: `GovIdNumberLast4` only.
+      security:
+      - BearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MemberProfile'
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '429':
+          $ref: '#/components/responses/BcRateLimited'
+    patch:
+      tags:
+      - Member
+      operationId: meProfileUpdate
+      summary: Update email, next of kin or bank details (Phase 7, additive)
+      description: |
+        Added in Phase 7 (API-First PRD §4 catalogue lists `PATCH /me`; editable fields per Web PRD §7.9).
+        Partial update: send only the fields to change; `null` or `""` clears an optional field. FullName, Phone and GovId are
+        read-only (unknown fields are ignored). The three bank fields are one set: send all three together (or all three null).
+        Audited `PROFILE_UPDATED` with old/new values (bank account number masked to its last 4 digits); nothing is written or
+        audited when nothing changes. Returns the updated profile.
+      security:
+      - BearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberProfileUpdate'
+      responses:
+        '200':
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MemberProfile'
+        '400':
+          $ref: '#/components/responses/BcMalformedJson'
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/BcRateLimited'
+  /api/v1/me/password:
+    post:
+      tags:
+      - Member
+      operationId: mePasswordChange
+      summary: Change password (current + new) (Phase 7, additive)
+      description: |
+        Added in Phase 7 (Web PRD §7.9 "Change password flow"; mirrors `POST /admin/auth/password` by owner decision).
+        Same policy as register (8–128 characters, confirmation must match, must differ from the current one).
+        A wrong current password → 422 on `CurrentPassword` (audited `PASSWORD_CHANGE_FAILED`). On success every OTHER session of
+        the member is revoked (their refresh tokens stop working); the current session stays. Audited `PASSWORD_CHANGED`.
+        Rate limited like the auth endpoints: 10/min per member.
+      security:
+      - BearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - CurrentPassword
+              - Password
+              - PasswordConfirmation
+              properties:
+                CurrentPassword:
+                  type: string
+                  maxLength: 128
+                Password:
+                  $ref: '#/components/schemas/Password'
+                PasswordConfirmation:
+                  type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BcMalformedJson'
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/v1/me/wallet:
+    get:
+      tags:
+      - Member
+      operationId: meWallet
+      summary: Wallet balance and totals (Detailed Endpoints PRD §3) (Phase 7, additive)
+      description: |
+        `Balance` is `personal_identity.WalletBalance`. `TotalCredited` is the sum of all credits in `wallet_transaction`,
+        `TotalWithdrawn` the sum of all debits (as a positive number). Currency is always NGN.
+      security:
+      - BearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Wallet'
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '429':
+          $ref: '#/components/responses/BcRateLimited'
+  /api/v1/me/wallet/transactions:
+    get:
+      tags:
+      - Member
+      operationId: meWalletTransactions
+      summary: Wallet transactions, newest first (Detailed Endpoints PRD §3) (Phase 7, additive)
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: type
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/WalletTransactionType'
+        description: Case-insensitive.
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WalletTransaction'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/BcRateLimited'
+  /api/v1/me/payouts:
+    get:
+      tags:
+      - Member
+      operationId: mePayouts
+      summary: Every payout ledger entry of the member, newest first (Detailed Endpoints PRD §3) (Phase 7, additive)
+      description: Amounts exactly as stored in `payout_ledger` (L2 1250 only if HasReferred = 1 … L9 375000 − 5000 = 370000).
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - CALCULATED
+          - READY
+          - PAID
+          - FAILED
+        description: Case-insensitive.
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MemberPayout'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/BcRateLimited'
+  /api/v1/me/notifications:
+    get:
+      tags:
+      - Member
+      operationId: meNotifications
+      summary: The member's notifications, newest first (Detailed Endpoints PRD §3) (Phase 7, additive)
+      description: |
+        `Body` is a plain-text summary (never the rendered email). `meta.unread` (additive) is the member's total unread count,
+        for the bell badge.
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: unread_only
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MemberNotification'
+                  meta:
+                    allOf:
+                    - $ref: '#/components/schemas/PageMeta'
+                    - type: object
+                      required:
+                      - unread
+                      properties:
+                        unread:
+                          type: integer
+                          minimum: 0
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/BcRateLimited'
+  /api/v1/me/notifications/read-all:
+    post:
+      tags:
+      - Member
+      operationId: meNotificationsReadAll
+      summary: Mark every notification read (Web PRD §7.8) (Phase 7, additive)
+      description: Audited `NOTIFICATIONS_READ_ALL` (with the count) when at least one notification changes.
+      security:
+      - BearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - Updated
+                    properties:
+                      Updated:
+                        type: integer
+                        minimum: 0
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '429':
+          $ref: '#/components/responses/BcRateLimited'
+  /api/v1/me/notifications/{id}/read:
+    post:
+      tags:
+      - Member
+      operationId: meNotificationRead
+      summary: Mark one notification read (Detailed Endpoints PRD §3) (Phase 7, additive)
+      description: Idempotent. Audited `NOTIFICATION_READ` when it changes. Another member's notification → 404 (same as missing).
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - Id
+                    - IsRead
+                    properties:
+                      Id:
+                        type: integer
+                      IsRead:
+                        type: boolean
+                        const: true
+              example:
+                data:
+                  Id: 101
+                  IsRead: true
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/BcRateLimited'
+  /api/v1/board-contributions/{uuid}/tree:
+    get:
+      tags:
+      - Board Contributions
+      operationId: boardContributionTree
+      summary: Downline tree under one of the member's BCs (Detailed Endpoints PRD §4) (Phase 7, additive)
+      description: |
+        The binary follow-the-leader downline, `depth` generations below the BC (default 2, max 4). Another member's BC → 404.
+        Nodes carry the PRD's `Uuid`, `ReferralCode`, `CurrentLevel`, `Children` plus (additive) `MemberName`, `BoardName`,
+        `Status`, `ContributionStatus`, `ReinsertionStatus`, `TotalPartnersUnder`, `Side` and `IsYou` (the seat belongs to the
+        caller — Web PRD §6.2 "highlight current user").
+      security:
+      - BearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/BcUuid'
+      - name: depth
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 4
+          default: 2
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MemberTreeNode'
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/BcRateLimited'
+  /api/v1/board-contributions/{uuid}/history:
+    get:
+      tags:
+      - Board Contributions
+      operationId: boardContributionHistory
+      summary: Level-change and payout history of one of the member's BCs (Detailed Endpoints PRD §4) (Phase 7, additive)
+      description: |
+        Oldest first. Events `LEVEL_ADVANCED`, `PAYOUT_CALCULATED`, `PAYOUT_PAID` (PRD) plus `CREATED` and `REINSERTED` (additive).
+        Another member's BC → 404.
+      security:
+      - BearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/BcUuid'
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BcHistoryEvent'
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/BcRateLimited'
+  /api/v1/board-contributions/{uuid}/referrals:
+    get:
+      tags:
+      - Board Contributions
+      operationId: boardContributionReferrals
+      summary: Members referred with this BC's code (Detailed Endpoints PRD §4) (Phase 7, additive)
+      description: |
+        Oldest first; not paginated (`meta.total`). Another member's BC → 404.
+        `BonusAmount` / `BonusPaid` are the `referral_event` columns as stored; their lifecycle is open question Q2
+        (PHASE4_NOTES). The bonus a BC actually earns is ONE L2 payout of 1250, only if HasReferred = 1:
+        `meta.referral_bonus` is that payout ledger row (null until it exists) and `meta.has_referred` the BC's flag.
+      security:
+      - BearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/BcUuid'
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Referral'
+                  meta:
+                    type: object
+                    required:
+                    - total
+                    - has_referred
+                    - referral_bonus
+                    properties:
+                      total:
+                        type: integer
+                      has_referred:
+                        type: boolean
+                      referral_bonus:
+                        oneOf:
+                        - $ref: '#/components/schemas/MemberPayout'
+                        - type: 'null'
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/BcRateLimited'
+  /api/v1/me/benefits:
+    get:
+      tags:
+      - Member
+      operationId: meBenefits
+      summary: Active benefit catalogue (Web PRD §7.7) (Phase 7, additive)
+      description: |
+        Added in Phase 7 by owner decision (no PRD defines a member benefits endpoint — Q21, PHASE7_NOTES §2).
+        Active items only, with the remaining `StockQuantity` (null = not tracked).
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: category
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/BenefitCategory'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MemberBenefitItem'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/BcRateLimited'
+  /api/v1/me/benefit-claims:
+    get:
+      tags:
+      - Member
+      operationId: meBenefitClaims
+      summary: The member's benefit claims, newest first (Phase 7, additive)
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - SUBMITTED
+          - APPROVED
+          - FULFILLED
+          - REJECTED
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MemberBenefitClaim'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/BcRateLimited'
+    post:
+      tags:
+      - Member
+      operationId: meBenefitClaimSubmit
+      summary: Claim a benefit (Web PRD §7.7) (Phase 7, additive)
+      description: |
+        Added in Phase 7 by owner decision (Q21, PHASE7_NOTES §2). Creates a `SUBMITTED` claim for staff to process
+        (`PATCH /admin/benefit-claims/{uuid}`). Rules: KYC must be VERIFIED (403, same gate as creating a Board Contribution);
+        the item must exist (422 VALIDATION_ERROR) and be active (422 BUSINESS_RULE_VIOLATION). Stock is not reserved here:
+        staff check and take it at FULFILLED. Audited `BENEFIT_CLAIM_SUBMITTED`.
+      security:
+      - BearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - BenefitItemId
+              properties:
+                BenefitItemId:
+                  type: integer
+                  minimum: 1
+                Quantity:
+                  type: integer
+                  minimum: 1
+                  maximum: 1000
+                  default: 1
+      responses:
+        '201':
+          description: Claim submitted
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MemberBenefitClaim'
+        '400':
+          $ref: '#/components/responses/BcMalformedJson'
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '403':
+          $ref: '#/components/responses/KycRequired'
         '422':
           $ref: '#/components/responses/Unprocessable'
         '429':
@@ -2584,9 +3224,7 @@ components:
           description: JWT (HS256)
         RefreshToken:
           type: string
-          description: Opaque
-          single use: null
-          30 days: null
+          description: Opaque, single use, 30 days
         ExpiresIn:
           type: integer
           const: 900
@@ -2671,19 +3309,13 @@ components:
           $ref: '#/components/schemas/AccountStatus'
         WalletBalance:
           type: number
-          description: NGN
-          DECIMAL(15: null
-          2): null
+          description: NGN, DECIMAL(15,2)
         TotalContributed:
           type: number
-          description: NGN
-          DECIMAL(15: null
-          2): null
+          description: NGN, DECIMAL(15,2)
         TotalPayoutReceived:
           type: number
-          description: NGN
-          DECIMAL(15: null
-          2): null
+          description: NGN, DECIMAL(15,2)
         BoardContributionCount:
           type: integer
           minimum: 0
@@ -3722,6 +4354,496 @@ components:
         UpdatedAt:
           type: string
           format: date-time
+    MemberProfile:
+      type: object
+      description: Phase 7 (additive). Read-only — FullName, Phone, GovIdType, GovIdNumberLast4, KycStatus (Web PRD §7.9).
+      required:
+      - Uuid
+      - FullName
+      - Phone
+      - Email
+      - GovIdType
+      - GovIdNumberLast4
+      - KycStatus
+      - AccountStatus
+      - NextOfKinName
+      - NextOfKinPhone
+      - NextOfKinRelation
+      - BankName
+      - BankAccountNumber
+      - BankAccountName
+      - WalletBalance
+      - TotalContributed
+      - TotalPayoutReceived
+      - BoardContributionCount
+      properties:
+        Uuid:
+          type: string
+          format: uuid
+        FullName:
+          type: string
+        Phone:
+          $ref: '#/components/schemas/Phone'
+        Email:
+          type:
+          - string
+          - 'null'
+          format: email
+        GovIdType:
+          type: string
+          enum:
+          - NIN
+          - Passport
+          - DriversLicense
+        GovIdNumberLast4:
+          type: string
+          maxLength: 4
+        KycStatus:
+          $ref: '#/components/schemas/KycStatus'
+        KycVerifiedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        AccountStatus:
+          $ref: '#/components/schemas/AccountStatus'
+        NextOfKinName:
+          type:
+          - string
+          - 'null'
+        NextOfKinPhone:
+          type:
+          - string
+          - 'null'
+        NextOfKinRelation:
+          type:
+          - string
+          - 'null'
+        BankName:
+          type:
+          - string
+          - 'null'
+        BankAccountNumber:
+          type:
+          - string
+          - 'null'
+        BankAccountName:
+          type:
+          - string
+          - 'null'
+        WalletBalance:
+          $ref: '#/components/schemas/Money'
+        TotalContributed:
+          $ref: '#/components/schemas/Money'
+        TotalPayoutReceived:
+          $ref: '#/components/schemas/Money'
+        BoardContributionCount:
+          type: integer
+          minimum: 0
+        CreatedAt:
+          type: string
+          format: date-time
+    MemberProfileUpdate:
+      type: object
+      description: Phase 7 (additive). Send only the fields to change; the three bank fields go together.
+      minProperties: 1
+      properties:
+        Email:
+          type:
+          - string
+          - 'null'
+          format: email
+          maxLength: 150
+        NextOfKinName:
+          type:
+          - string
+          - 'null'
+          minLength: 2
+          maxLength: 150
+        NextOfKinPhone:
+          type:
+          - string
+          - 'null'
+          description: E.164, e.g. +2348012345678
+        NextOfKinRelation:
+          type:
+          - string
+          - 'null'
+          minLength: 2
+          maxLength: 50
+        BankName:
+          type:
+          - string
+          - 'null'
+          minLength: 2
+          maxLength: 100
+        BankAccountNumber:
+          type:
+          - string
+          - 'null'
+          pattern: ^\d{6,20}$
+        BankAccountName:
+          type:
+          - string
+          - 'null'
+          minLength: 2
+          maxLength: 150
+      example:
+        NextOfKinName: Emeka Okonkwo
+        NextOfKinPhone: '+2348098765432'
+        NextOfKinRelation: Brother
+        BankName: Access Bank
+        BankAccountNumber: '0123456789'
+        BankAccountName: Adaobi Okonkwo
+    Wallet:
+      type: object
+      required:
+      - Balance
+      - Currency
+      - TotalCredited
+      - TotalWithdrawn
+      properties:
+        Balance:
+          $ref: '#/components/schemas/Money'
+        Currency:
+          type: string
+          const: NGN
+        TotalCredited:
+          $ref: '#/components/schemas/Money'
+        TotalWithdrawn:
+          $ref: '#/components/schemas/Money'
+      example:
+        Balance: 370000.0
+        Currency: NGN
+        TotalCredited: 385000.0
+        TotalWithdrawn: 15000.0
+    WalletTransactionType:
+      type: string
+      enum:
+      - PAYOUT_CREDIT
+      - WITHDRAWAL
+      - BENEFIT_DEBIT
+      - ADJUSTMENT
+    WalletTransaction:
+      type: object
+      required:
+      - Uuid
+      - Type
+      - Amount
+      - BalanceAfter
+      - Description
+      - CreatedAt
+      properties:
+        Uuid:
+          type: string
+          format: uuid
+        Type:
+          $ref: '#/components/schemas/WalletTransactionType'
+        Amount:
+          type: number
+          description: Signed — credits positive, debits negative.
+        BalanceAfter:
+          $ref: '#/components/schemas/Money'
+        Reference:
+          type:
+          - string
+          - 'null'
+        Description:
+          type:
+          - string
+          - 'null'
+        BoardContributionUuid:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        CreatedAt:
+          type: string
+          format: date-time
+    MemberPayout:
+      type: object
+      required:
+      - Uuid
+      - Level
+      - BoardName
+      - GrossAmount
+      - ReinsertionFee
+      - NetAmount
+      - Status
+      - PaidAt
+      - BoardContributionUuid
+      properties:
+        Uuid:
+          type: string
+          format: uuid
+        Level:
+          $ref: '#/components/schemas/Level'
+        BoardName:
+          $ref: '#/components/schemas/BoardName'
+        GrossAmount:
+          $ref: '#/components/schemas/Money'
+        ReinsertionFee:
+          $ref: '#/components/schemas/Money'
+        NetAmount:
+          $ref: '#/components/schemas/Money'
+        IsReferralBonus:
+          type: boolean
+        Status:
+          type: string
+          enum:
+          - CALCULATED
+          - READY
+          - PAID
+          - FAILED
+        PaidAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        BoardContributionUuid:
+          type: string
+          format: uuid
+        CreatedAt:
+          type: string
+          format: date-time
+      example:
+        Uuid: 3f1c2a9e-1b2c-4d5e-8f90-123456789abc
+        Level: L9
+        BoardName: Platinum-1
+        GrossAmount: 375000.0
+        ReinsertionFee: 5000.0
+        NetAmount: 370000.0
+        IsReferralBonus: false
+        Status: PAID
+        PaidAt: '2026-10-10T14:30:00.000Z'
+        BoardContributionUuid: 9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d
+        CreatedAt: '2026-10-10T14:30:00.000Z'
+    MemberNotification:
+      type: object
+      required:
+      - Id
+      - Channel
+      - Title
+      - Body
+      - IsRead
+      - CreatedAt
+      properties:
+        Id:
+          type: integer
+        Channel:
+          type: string
+          enum:
+          - IN_APP
+          - SMS
+          - EMAIL
+          - PUSH
+        TemplateKey:
+          type:
+          - string
+          - 'null'
+          description: What the notification is about (e.g. payout.credited, kyc.verified) — lets clients link to the related screen.
+        Title:
+          type: string
+        Body:
+          type: string
+          description: Plain text.
+        IsRead:
+          type: boolean
+        CreatedAt:
+          type: string
+          format: date-time
+    MemberTreeNode:
+      type: object
+      required:
+      - Uuid
+      - ReferralCode
+      - CurrentLevel
+      - Children
+      properties:
+        Uuid:
+          type: string
+          format: uuid
+        ReferralCode:
+          $ref: '#/components/schemas/ReferralCode'
+        CurrentLevel:
+          $ref: '#/components/schemas/Level'
+        MemberName:
+          type: string
+        BoardName:
+          $ref: '#/components/schemas/BoardName'
+        Status:
+          $ref: '#/components/schemas/BcStatus'
+        ContributionStatus:
+          $ref: '#/components/schemas/ContributionStatus'
+        ReinsertionStatus:
+          type: string
+          enum:
+          - IN_PROGRESS
+          - DUE_FOR_REINSERTION
+          - COMPLETED_AND_REINSERTED
+        TotalPartnersUnder:
+          type: integer
+          minimum: 0
+        Side:
+          type:
+          - string
+          - 'null'
+          enum:
+          - LEFT
+          - RIGHT
+          - null
+          description: Position under the parent; null for the root.
+        IsYou:
+          type: boolean
+          description: The seat belongs to the authenticated member.
+        Children:
+          type: array
+          maxItems: 2
+          items:
+            $ref: '#/components/schemas/MemberTreeNode'
+    BcHistoryEvent:
+      type: object
+      required:
+      - Event
+      - At
+      properties:
+        Event:
+          type: string
+          enum:
+          - CREATED
+          - LEVEL_ADVANCED
+          - PAYOUT_CALCULATED
+          - PAYOUT_PAID
+          - REINSERTED
+        At:
+          type: string
+          format: date-time
+        From:
+          $ref: '#/components/schemas/Level'
+        To:
+          $ref: '#/components/schemas/Level'
+        Level:
+          $ref: '#/components/schemas/Level'
+        GrossAmount:
+          $ref: '#/components/schemas/Money'
+        ReinsertionFee:
+          $ref: '#/components/schemas/Money'
+        NetAmount:
+          $ref: '#/components/schemas/Money'
+        IsReferralBonus:
+          type: boolean
+        PayoutUuid:
+          type: string
+          format: uuid
+        ReinsertedToBcUuid:
+          type: string
+          format: uuid
+      example:
+        Event: LEVEL_ADVANCED
+        From: L2
+        To: L3
+        At: '2026-10-08T09:00:00.000Z'
+    Referral:
+      type: object
+      required:
+      - ReferredBcUuid
+      - ReferredMemberName
+      - BonusAmount
+      - BonusPaid
+      - CreatedAt
+      properties:
+        ReferredBcUuid:
+          type: string
+          format: uuid
+        ReferredMemberName:
+          type: string
+        ReferredCurrentLevel:
+          $ref: '#/components/schemas/Level'
+        ReferredBoardName:
+          $ref: '#/components/schemas/BoardName'
+        BonusAmount:
+          $ref: '#/components/schemas/Money'
+        BonusPaid:
+          type: boolean
+          description: referral_event.BonusPaid as stored (lifecycle open — Q2). Use meta.referral_bonus for the L2 bonus.
+        CreatedAt:
+          type: string
+          format: date-time
+    MemberBenefitItem:
+      type: object
+      required:
+      - Id
+      - Name
+      - Category
+      - Description
+      - UnitValue
+      - StockQuantity
+      properties:
+        Id:
+          type: integer
+        Name:
+          type: string
+        Category:
+          $ref: '#/components/schemas/BenefitCategory'
+        Description:
+          type:
+          - string
+          - 'null'
+        UnitValue:
+          oneOf:
+          - $ref: '#/components/schemas/Money'
+          - type: 'null'
+        StockQuantity:
+          type:
+          - integer
+          - 'null'
+          description: Remaining stock (null = not tracked).
+    MemberBenefitClaim:
+      type: object
+      required:
+      - Uuid
+      - BenefitItemId
+      - ItemName
+      - ItemCategory
+      - Quantity
+      - Status
+      - CreatedAt
+      properties:
+        Uuid:
+          type: string
+          format: uuid
+        BenefitItemId:
+          type: integer
+        ItemName:
+          type: string
+        ItemCategory:
+          $ref: '#/components/schemas/BenefitCategory'
+        UnitValue:
+          oneOf:
+          - $ref: '#/components/schemas/Money'
+          - type: 'null'
+        Quantity:
+          type: integer
+          minimum: 1
+        Status:
+          type: string
+          enum:
+          - SUBMITTED
+          - APPROVED
+          - FULFILLED
+          - REJECTED
+        Notes:
+          type:
+          - string
+          - 'null'
+        ProcessedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        CreatedAt:
+          type: string
+          format: date-time
   responses:
     MalformedJson:
       description: Malformed JSON body (or not a JSON object)
@@ -4014,7 +5136,7 @@ components:
                     - unknown
               version:
                 type: string
-                example: 1.0.0
+                example: 1.1.0
               timestamp:
                 type: string
                 format: date-time

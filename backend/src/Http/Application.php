@@ -19,6 +19,9 @@ use Adashe\Application\Auth\AuthService;
 use Adashe\Application\Auth\AuthValidator;
 use Adashe\Application\Board\BoardContributionService;
 use Adashe\Application\Board\BoardProgressionJob;
+use Adashe\Application\Member\MemberBenefitService;
+use Adashe\Application\Member\MemberReadService;
+use Adashe\Application\Member\ProfileService;
 use Adashe\Application\Board\ProgressionService;
 use Adashe\Application\Payout\PayoutService;
 use Adashe\Http\Controller\AdminController;
@@ -28,6 +31,7 @@ use Adashe\Http\Controller\AdminSystemController;
 use Adashe\Http\Controller\SystemController;
 use Adashe\Http\Controller\AuthController;
 use Adashe\Http\Controller\BoardContributionController;
+use Adashe\Http\Controller\MemberController;
 use Adashe\Http\Middleware\AdminAuthenticateMiddleware;
 use Adashe\Http\Middleware\AuthenticateMiddleware;
 use Adashe\Http\Middleware\ErrorHandlerMiddleware;
@@ -194,6 +198,33 @@ final class Application implements RequestHandlerInterface
         $this->router->add('GET', "/api/v1/board-contributions/$uuid", $bcController->show(...), [$authenticate, $perUser]);
         $this->router->add('GET', "/api/v1/board-contributions/$uuid/status", $bcController->status(...), [$authenticate, $perUser]);
         $this->router->add('GET', '/api/v1/me/board-contributions', $bcController->mine(...), [$authenticate, $perUser]);
+
+        // Member endpoints for the member web (Phase 7) — ADDITIVE to api-v1.0 (PHASE7_NOTES §1).
+        // Detailed Endpoints PRD §3–§4 + API-First PRD §4 catalogue (GET/PATCH /me); password + benefits by owner decision.
+        $member = new MemberController(
+            new ProfileService($pdo, $identities, $hasher, $audit, $clock),
+            new MemberReadService($pdo, $bcRepository, $audit, $clock),
+            new MemberBenefitService($pdo, $audit, $clock),
+            $responder,
+        );
+        // Password checks are throttled like the auth endpoints (10/min), per member.
+        $perUserPassword = new RateLimitMiddleware($limiter, 'auth.password', $authLimit, 60,
+            fn(ServerRequestInterface $r) => ['user:' . $r->getAttribute(AuthContext::ATTRIBUTE)->personalIdentityId]);
+        $this->router->add('GET', '/api/v1/me', $member->me(...), [$authenticate, $perUser]);
+        $this->router->add('PATCH', '/api/v1/me', $member->updateMe(...), [$authenticate, $perUser]);
+        $this->router->add('POST', '/api/v1/me/password', $member->changePassword(...), [$authenticate, $perUserPassword]);
+        $this->router->add('GET', '/api/v1/me/wallet', $member->wallet(...), [$authenticate, $perUser]);
+        $this->router->add('GET', '/api/v1/me/wallet/transactions', $member->transactions(...), [$authenticate, $perUser]);
+        $this->router->add('GET', '/api/v1/me/payouts', $member->payouts(...), [$authenticate, $perUser]);
+        $this->router->add('GET', '/api/v1/me/notifications', $member->notifications(...), [$authenticate, $perUser]);
+        $this->router->add('POST', '/api/v1/me/notifications/read-all', $member->markAllRead(...), [$authenticate, $perUser]);
+        $this->router->add('POST', '/api/v1/me/notifications/{id:[1-9][0-9]{0,18}}/read', $member->markRead(...), [$authenticate, $perUser]);
+        $this->router->add('GET', "/api/v1/board-contributions/$uuid/tree", $member->tree(...), [$authenticate, $perUser]);
+        $this->router->add('GET', "/api/v1/board-contributions/$uuid/history", $member->history(...), [$authenticate, $perUser]);
+        $this->router->add('GET', "/api/v1/board-contributions/$uuid/referrals", $member->referrals(...), [$authenticate, $perUser]);
+        $this->router->add('GET', '/api/v1/me/benefits', $member->benefitCatalogue(...), [$authenticate, $perUser]);
+        $this->router->add('GET', '/api/v1/me/benefit-claims', $member->benefitClaims(...), [$authenticate, $perUser]);
+        $this->router->add('POST', '/api/v1/me/benefit-claims', $member->submitBenefitClaim(...), [$authenticate, $perUser]);
 
         // ------------------------------------------------------------------ Admin (Phases 4–5)
         // Separate JWT audience: member tokens never work here, admin tokens never work on member routes.

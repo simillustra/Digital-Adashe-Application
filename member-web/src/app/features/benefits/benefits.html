@@ -1,0 +1,55 @@
+<section class="app-page">
+  <app-page-header title="Benefits" subtitle="Surplus-funded benefits for members." />
+
+  @if (auth.me()?.KycStatus !== 'VERIFIED') {
+    <div class="alert app-alert-warning d-flex gap-2" role="status" data-testid="benefits-kyc">
+      <i class="mdi mdi-clock-outline fs-5" aria-hidden="true"></i><span>Claims are open to verified members. Your identity verification is {{ auth.me()?.KycStatus | humanize | lowercase }}.</span>
+    </div>
+  }
+
+  @if (catalogue.loading()) {
+    <div class="row g-3">@for (i of [1,2,3]; track i) { <div class="col-12 col-sm-6 col-lg-4"><app-skeleton [rows]="1" [height]="210" /></div> }</div>
+  } @else if (catalogue.error()) { <app-error-state [failure]="catalogue.error()" (retry)="catalogue.load()" /> }
+  @else if (catalogue.data(); as page) {
+    @if (!page.data.length) {
+      <app-empty-state icon="mdi-gift-outline" title="No benefits right now" message="New benefits are published here when the cooperative has surplus." />
+    } @else {
+      <div class="row g-3" data-testid="benefit-grid">
+        @for (b of page.data; track b.Id; let i = $index) {
+          <div class="col-12 col-sm-6 col-lg-4 col-xxl-3" appAnimate="fadeInUp" [animateIndex]="i">
+            <article class="app-card app-benefit h-100" [attr.data-testid]="'benefit-' + b.Id">
+              <div class="app-benefit-art" aria-hidden="true"><i class="mdi" [class]="'mdi ' + icon[b.Category]"></i></div>
+              <span class="app-mini-tag mb-1">{{ b.Category | humanize }}</span>
+              <h2 class="h6 fw-bold mb-1">{{ b.Name }}</h2>
+              @if (b.Description) { <p class="small text-muted mb-2">{{ b.Description }}</p> }
+              <div class="small mb-3 mt-auto">
+                @if (b.UnitValue !== null) { <span class="me-2">Value <strong>{{ b.UnitValue | naira }}</strong></span> }
+                @if (b.StockQuantity !== null) { <span data-testid="stock">{{ b.StockQuantity }} left</span> }
+              </div>
+              <button type="button" class="btn btn-brand btn-touch w-100" (click)="claim(b)" data-testid="claim">Claim</button>
+            </article>
+          </div>
+        }
+      </div>
+    }
+  }
+
+  <h2 class="h5 fw-bold mt-4">My claims</h2>
+  @if (claims.loading()) { <app-skeleton [rows]="2" [height]="56" /> }
+  @else if (claims.error()) { <app-error-state [failure]="claims.error()" (retry)="claims.load()" /> }
+  @else if (claims.data(); as c) {
+    @if (!c.data.length) { <p class="text-muted" data-testid="no-claims">You have not claimed a benefit yet.</p> }
+    @else {
+      <ul class="list-unstyled app-row-cards" data-testid="claim-list">
+        @for (k of c.data; track k.Uuid; let i = $index) {
+          <li class="app-card d-flex align-items-center gap-3" appAnimate="fadeInUp" [animateIndex]="i">
+            <i class="mdi fs-3 text-brand" [class]="'mdi fs-3 text-brand ' + icon[k.ItemCategory]" aria-hidden="true"></i>
+            <div class="me-auto min-w-0"><div class="fw-semibold text-truncate">{{ k.ItemName }} × {{ k.Quantity }}</div>
+              <div class="small text-muted">Claimed {{ k.CreatedAt | day }}@if (k.Notes) { · {{ k.Notes }} }</div></div>
+            <app-status-chip [status]="k.Status" />
+          </li>
+        }
+      </ul>
+    }
+  }
+</section>

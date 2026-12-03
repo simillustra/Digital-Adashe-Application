@@ -1,0 +1,81 @@
+<div class="app-tree" data-testid="board-tree">
+  <div class="d-flex align-items-center gap-2 flex-wrap mb-3">
+    <span class="small fw-semibold text-muted" id="depth-label">Generations shown</span>
+    <div class="btn-group app-segmented" role="radiogroup" aria-labelledby="depth-label">
+      @for (d of depths; track d) {
+        <button type="button" class="btn btn-touch" role="radio" [attr.aria-checked]="currentDepth() === d" [class.active]="currentDepth() === d"
+          (click)="setDepth(d)" [attr.data-testid]="'depth-' + d">{{ d }}</button>
+      }
+    </div>
+    <span class="small text-muted ms-auto d-none d-lg-inline"><i class="mdi mdi-gesture-tap" aria-hidden="true"></i> Select a seat for its status</span>
+  </div>
+
+  @if (tree.loading()) {
+    <app-skeleton [rows]="3" [height]="96" />
+  } @else if (tree.error()) {
+    <app-error-state [failure]="tree.error()" (retry)="tree.load()" />
+  } @else if (slots(); as root) {
+    <div class="position-relative" [class.app-refreshing]="tree.refreshing()">
+      @if (mobile()) {
+        <!-- < 992 px: one snap column per generation (Responsive addendum §5.1) -->
+        <div class="app-tree-scroller" tabindex="0" role="region" aria-label="Board tree, scroll sideways for each generation" data-testid="tree-scroller">
+          @for (col of columns(); track $index; let gi = $index; let last = $last) {
+            <div class="app-tree-col" [attr.data-gen]="gi">
+              <div class="app-tree-col-title">{{ gi === 0 ? 'Board' : 'Generation ' + gi }}</div>
+              <div class="app-tree-col-seats">
+                @for (s of col; track s.key) {
+                  <app-seat-card [node]="s.node" [selected]="selected()?.Uuid === s.node?.Uuid" (pick)="selected.set($event)"
+                    [class.app-seat-path]="s.onPath || isHighlighted(s.node)" />
+                }
+              </div>
+            </div>
+            @if (!last) { <div class="app-tree-chevron" aria-hidden="true"><i class="mdi mdi-chevron-right"></i></div> }
+          }
+        </div>
+      } @else {
+        <!-- ≥ 992 px: vertical tree, top = the board (Web PRD §6.3) -->
+        <div class="app-vtree-wrap" tabindex="0" role="region" aria-label="Board tree">
+          <ul class="app-vtree"><ng-container [ngTemplateOutlet]="branch" [ngTemplateOutletContext]="{ $implicit: root }" /></ul>
+        </div>
+      }
+    </div>
+  }
+</div>
+
+<ng-template #branch let-s>
+  <li [class.app-vtree-path]="s.onPath || s.node?.IsYou">
+    <app-seat-card [node]="s.node" [selected]="selected()?.Uuid === s.node?.Uuid" (pick)="selected.set($event)" />
+    @if (s.children.length) {
+      <ul>@for (c of s.children; track c.key) { <ng-container [ngTemplateOutlet]="branch" [ngTemplateOutletContext]="{ $implicit: c }" /> }</ul>
+    }
+  </li>
+</ng-template>
+
+<app-sheet [open]="selected() !== null" [mode]="mobile() ? 'bottom' : 'side'" [label]="selected()?.MemberName ?? 'Seat'" (closed)="selected.set(null)">
+  @if (selected(); as n) {
+    <div class="d-flex align-items-center gap-3 mb-3 pe-5">
+      <app-level-badge [level]="n.CurrentLevel" [boardName]="n.BoardName" size="md" [labelled]="true" />
+      <div class="min-w-0">
+        <h2 class="h5 mb-1 text-truncate" data-testid="sheet-name">{{ n.MemberName }}@if (n.IsYou) { <span class="app-you-pill ms-2">You</span> }</h2>
+        <div class="text-muted small">{{ n.BoardName }} · {{ n.CurrentLevel }}</div>
+      </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 mb-3">
+      <app-status-chip [status]="n.ContributionStatus" label="Contribution" />
+      <app-status-chip [status]="n.ReinsertionStatus" label="Reinsertion" />
+    </div>
+    <dl class="app-dl mb-3">
+      <dt>Partners under</dt><dd data-testid="sheet-partners">{{ n.TotalPartnersUnder }}</dd>
+      <dt>Referral code</dt><dd class="font-mono">{{ n.ReferralCode }}</dd>
+    </dl>
+    <div class="d-grid gap-2">
+      @if (n.IsYou) {
+        <a class="btn btn-brand btn-touch" [routerLink]="['/app/boards', n.Uuid]" [queryParams]="{ tab: 'overview' }" (click)="selected.set(null)" data-testid="sheet-open">
+          Open full board detail</a>
+      } @else {
+        <p class="small text-muted mb-0"><i class="mdi mdi-lock-outline" aria-hidden="true"></i> This seat belongs to another member — only its summary is shown.</p>
+      }
+      <button type="button" class="btn btn-outline-secondary btn-touch" (click)="selected.set(null)">Close</button>
+    </div>
+  }
+</app-sheet>

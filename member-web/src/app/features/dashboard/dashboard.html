@@ -1,0 +1,83 @@
+<section class="app-page">
+  <div class="d-flex align-items-start gap-3 flex-wrap mb-3">
+    <div class="me-auto">
+      <h1 class="app-page-title" data-testid="greeting">Hello, {{ auth.firstName() }}</h1>
+      <p class="text-muted mb-0">Here is where you stand today.</p>
+    </div>
+    <button type="button" class="btn btn-gold btn-touch d-none d-lg-inline-flex" (click)="createBoard()" data-testid="create-bc">
+      <i class="mdi mdi-plus" aria-hidden="true"></i> New Board Contribution</button>
+  </div>
+
+  @if (kyc() === 'PENDING') {
+    <div class="alert app-alert-warning d-flex gap-2 align-items-start" role="status" data-testid="kyc-banner">
+      <i class="mdi mdi-clock-outline fs-4" aria-hidden="true"></i>
+      <div><strong>Identity verification pending.</strong> Our team is checking your details (KYC). You can create a Board Contribution once you are verified.</div>
+    </div>
+  } @else if (kyc() === 'REJECTED') {
+    <div class="alert alert-danger d-flex gap-2 align-items-start" role="status" data-testid="kyc-banner">
+      <i class="mdi mdi-alert-circle fs-4" aria-hidden="true"></i>
+      <div><strong>Identity verification was not approved.</strong> Please contact support to update your details.</div>
+    </div>
+  }
+
+  @if (data.loading()) {
+    <app-skeleton [rows]="1" [height]="220" />
+    <div class="row g-3 mt-1">@for (i of [1,2,3,4]; track i) { <div class="col-6 col-lg-3"><app-skeleton [rows]="1" [height]="88" /></div> }</div>
+  } @else if (data.error()) {
+    <app-error-state [failure]="data.error()" (retry)="data.load()" />
+  } @else if (data.data(); as d) {
+    <div class="row g-3">
+      <!-- Position Summary Card (Web PRD §6.4) -->
+      <div class="col-12 col-xl-8 order-1">
+        @if (d.hero; as h) {
+          <article class="app-card app-hero-card h-100 d-flex flex-column justify-content-center" appAnimate="fadeInUp" data-testid="position-hero" [attr.data-bc]="h.Uuid">
+            <div class="d-flex flex-column flex-sm-row align-items-center align-items-sm-start gap-3">
+              <app-level-badge [level]="h.CurrentLevel" [boardName]="h.BoardName" size="lg" [labelled]="true" />
+              <div class="flex-grow-1 text-center text-sm-start min-w-0">
+                <div class="app-eyebrow-dark">Your position</div>
+                <h2 class="app-hero-board" data-testid="hero-board">{{ h.BoardName }} · {{ h.CurrentLevel }}</h2>
+                <div class="d-flex flex-wrap gap-2 justify-content-center justify-content-sm-start my-2">
+                  <app-status-chip [status]="d.heroStatus?.ContributionStatus ?? h.ContributionStatus" label="Contribution" data-testid="hero-contribution" />
+                  <app-status-chip [status]="d.heroStatus?.ReinsertionStatus" label="Reinsertion" data-testid="hero-reinsertion" />
+                </div>
+                <p class="mb-3"><span class="app-big-number" data-testid="hero-partners">{{ h.TotalPartnersUnder }}</span> partners under you · cycle {{ h.CycleNumber }}</p>
+                <a class="btn btn-brand btn-touch" [routerLink]="['/app/boards', h.Uuid]" [queryParams]="{ tab: 'tree' }" data-testid="view-tree">
+                  <i class="mdi mdi-family-tree" aria-hidden="true"></i> View full tree</a>
+              </div>
+            </div>
+          </article>
+        } @else {
+          <div class="app-card h-100"><app-empty-state icon="mdi-account-group-outline" title="You have no board yet"
+            message="Start your first Board Contribution to take your seat in the matrix.">
+            <button type="button" class="btn btn-gold btn-touch" (click)="createBoard()">Start your first board</button></app-empty-state></div>
+        }
+      </div>
+
+      <!-- Recent activity -->
+      <div class="col-12 col-xl-4 order-3 order-xl-2">
+        <section class="app-card h-100" appAnimate="fadeInUp" [animateIndex]="5" aria-labelledby="recent-h">
+          <div class="d-flex align-items-center mb-2"><h2 id="recent-h" class="h6 fw-bold mb-0 me-auto">Recent activity</h2>
+            <a routerLink="/app/notifications" class="small app-link-touch">See all</a></div>
+          @if (!d.recent.length) { <p class="text-muted small mb-0">Nothing yet.</p> }
+          <ul class="app-activity list-unstyled mb-0" data-testid="recent-activity">
+            @for (n of d.recent; track n.Id) {
+              <li [class.app-unread]="!n.IsRead">
+                <a [routerLink]="link(n.TemplateKey)"><strong>{{ n.Title }}</strong><span class="small text-muted d-block">{{ n.CreatedAt | when }}</span></a>
+              </li>
+            }
+          </ul>
+        </section>
+      </div>
+
+    <!-- Quick stats (2×2 on mobile, right under the hero; 4 across on desktop — addendum §3.1) -->
+    <div class="col-12 order-2 order-xl-3"><div class="row g-3">
+      <div class="col-6 col-lg-3" appAnimate="fadeInUp" [animateIndex]="1"><app-stat-card label="Wallet balance" icon="mdi-wallet" data-testid="stat-wallet">{{ me()?.WalletBalance | naira }}</app-stat-card></div>
+      <div class="col-6 col-lg-3" appAnimate="fadeInUp" [animateIndex]="2"><app-stat-card label="Total contributed" icon="mdi-hand-coin" data-testid="stat-contributed">{{ me()?.TotalContributed | naira }}</app-stat-card></div>
+      <div class="col-6 col-lg-3" appAnimate="fadeInUp" [animateIndex]="3"><app-stat-card label="Total payouts" icon="mdi-cash-multiple" data-testid="stat-payouts">{{ me()?.TotalPayoutReceived | naira }}</app-stat-card></div>
+      <div class="col-6 col-lg-3" appAnimate="fadeInUp" [animateIndex]="4"><app-stat-card label="Active boards" icon="mdi-account-group" data-testid="stat-active">{{ d.activeCount }}</app-stat-card></div>
+    </div></div>
+    </div>
+  }
+
+  <button type="button" class="app-fab d-lg-none" (click)="createBoard()" aria-label="New Board Contribution" data-testid="create-bc-fab"><i class="mdi mdi-plus" aria-hidden="true"></i></button>
+</section>

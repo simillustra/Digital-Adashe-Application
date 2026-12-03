@@ -1,0 +1,59 @@
+<app-top-bar title="Wallet" />
+<ion-content class="app-page">
+  <ion-refresher slot="fixed" (ionRefresh)="refresh($event)"><ion-refresher-content /></ion-refresher>
+  <div class="app-pad">
+    @if (wallet.loading()) { <app-skeleton [rows]="1" [height]="150" /> }
+    @else if (wallet.error()) { <app-error-state [failure]="wallet.error()" (retry)="wallet.load()" /> }
+    @else if (wallet.data(); as w) {
+      <section class="app-card app-balance" data-testid="wallet-card">
+        <span class="app-balance-label">Available balance</span>
+        <span class="app-balance-amount" data-testid="wallet-balance">{{ w.Balance | naira }}</span>
+        <div class="app-balance-split">
+          <span>Total credited<strong data-testid="wallet-credited">{{ w.TotalCredited | naira }}</strong></span>
+          <span>Total withdrawn<strong>{{ w.TotalWithdrawn | naira }}</strong></span>
+        </div>
+      </section>
+    }
+
+    <ion-segment [value]="view()" (ionChange)="select($event.detail.value)" class="app-segment" data-testid="wallet-segments">
+      <ion-segment-button value="all" data-testid="seg-all"><ion-label>All</ion-label></ion-segment-button>
+      <ion-segment-button value="payouts" data-testid="seg-payouts"><ion-label>Payouts</ion-label></ion-segment-button>
+      <ion-segment-button value="other" data-testid="seg-other"><ion-label>Other</ion-label></ion-segment-button>
+    </ion-segment>
+
+    @if (view() === 'payouts') {
+      @if (payouts.loading()) { <app-skeleton [rows]="3" [height]="64" /> }
+      @else if (payouts.error()) { <app-error-state [failure]="payouts.error()" (retry)="payouts.load()" /> }
+      @else if (payouts.data(); as p) {
+        @if (!p.data.length) { <app-empty-state icon="mdi-cash-clock" title="No payouts yet" message="Payouts appear here as your boards advance." /> }
+        <ul class="app-cards" data-testid="payout-list">
+          @for (x of p.data; track x.Uuid) {
+            <li class="app-card app-tx">
+              <div class="app-tx-top"><span class="app-amount">{{ x.NetAmount | naira }}</span><app-status-chip [status]="x.Status" /></div>
+              <div class="app-small">{{ x.BoardName }} · {{ x.Level }}@if (x.IsReferralBonus) { · referral bonus }</div>
+              @if (x.ReinsertionFee > 0) { <div class="app-small app-muted">Gross {{ x.GrossAmount | naira }} − reinsertion fee {{ x.ReinsertionFee | naira }}</div> }
+              <div class="app-small app-muted"><a [routerLink]="['/tabs/boards', x.BoardContributionUuid]" class="app-link">Open board</a> · {{ (x.PaidAt ?? x.CreatedAt) | when }}</div>
+            </li>
+          }
+        </ul>
+      }
+    } @else {
+      @if (tx.loading()) { <app-skeleton [rows]="3" [height]="64" /> }
+      @else if (tx.error()) { <app-error-state [failure]="tx.error()" (retry)="tx.load()" /> }
+      @else if (tx.data(); as t) {
+        @let rows = view() === 'other' ? other(t.data) : t.data;
+        @if (!rows.length) { <app-empty-state icon="mdi-swap-horizontal" title="No transactions" message="Credits and debits to your wallet show up here." /> }
+        <ul class="app-cards" data-testid="tx-list">
+          @for (x of rows; track x.Uuid) {
+            <li class="app-card app-tx" [attr.data-type]="x.Type">
+              <div class="app-tx-top"><span class="app-amount" [class.app-plus]="x.Amount > 0" [class.app-minus]="x.Amount < 0">{{ x.Amount > 0 ? '+' : '' }}{{ x.Amount | naira }}</span>
+                <span class="app-small app-muted">{{ x.Type | humanize }}</span></div>
+              <div class="app-small">{{ x.Description ?? '—' }}</div>
+              <div class="app-small app-muted">{{ x.CreatedAt | when }} · balance {{ x.BalanceAfter | naira }}</div>
+            </li>
+          }
+        </ul>
+      }
+    }
+  </div>
+</ion-content>

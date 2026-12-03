@@ -22,7 +22,7 @@ use Throwable;
  */
 final class SystemController
 {
-    public const API_VERSION = '1.0.0';
+    public const API_VERSION = '1.1.0';   // = openapi.yaml info.version (1.0.0 frozen at api-v1.0 + additive Phase 7 member endpoints)
     private const SWAGGER = 'https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14';
     /** Subresource Integrity of the exact swagger-ui-dist@5.17.14 files (computed from the npm package). */
     private const SRI = [
