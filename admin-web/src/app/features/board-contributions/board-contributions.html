@@ -1,0 +1,54 @@
+<div class="da-page-header"><h1>Board Contributions</h1></div>
+<da-filter-panel [active]="activeFilters()">
+<form class="da-card da-card-body mb-3" (ngSubmit)="apply()" role="search" aria-label="Filter board contributions">
+  <div class="row g-2 align-items-end">
+    <div class="col-12 col-lg-5"><label class="form-label" for="b-search">Search</label>
+      <input id="b-search" class="form-control" name="search" [(ngModel)]="filters.search" placeholder="Referral code or member name"></div>
+    <div class="col-6 col-lg-2"><label class="form-label" for="b-level">Level</label>
+      <select id="b-level" class="form-select" name="level" [(ngModel)]="filters.level"><option value="">Any</option>@for (l of levels; track l) { <option>{{ l }}</option> }</select></div>
+    <div class="col-6 col-lg-3"><label class="form-label" for="b-status">Status</label>
+      <select id="b-status" class="form-select" name="status" [(ngModel)]="filters.status"><option value="">Any</option>@for (s of statuses; track s) { <option [value]="s">{{ s.replace('_', ' ') }}</option> }</select></div>
+    <div class="col-12 col-lg-2 d-flex gap-2"><button type="button" class="btn btn-outline-secondary btn-touch flex-fill" (click)="reset()">Reset</button>
+      <button type="submit" class="btn btn-admin-primary btn-touch flex-fill">Apply</button></div>
+  </div>
+</form>
+</da-filter-panel>
+
+@if (res.refreshing()) { <div class="da-progress mb-2" role="progressbar" aria-label="Refreshing"></div> }
+@if (res.error(); as f) { <da-error-state [failure]="f" (retry)="res.load()" /> }
+<div class="da-card" [class.da-refreshing]="res.refreshing()">
+  @if (res.loading()) { <da-skeleton [rows]="6" [cols]="6" /> }
+  @else if (res.data(); as pg) {
+    @if (pg.data.length === 0) { <da-empty-state icon="mdi-sitemap-outline" title="No board contributions match these filters"><button class="btn btn-outline-admin btn-touch" (click)="reset()">Clear filters</button></da-empty-state> }
+    @else {
+      <div class="da-table-wrap table-responsive">
+        <table class="table da-table" data-testid="bc-table">
+          <thead><tr><th scope="col">Referral code</th><th scope="col">Member</th><th scope="col">Level</th><th scope="col">Status</th><th scope="col">Cycle</th><th scope="col" class="text-end">Partners under</th><th scope="col">Created</th></tr></thead>
+          <tbody>
+            @for (b of pg.data; track b.Uuid) {
+              <tr>
+                <td><a class="da-mono fw-semibold" [routerLink]="['/board-contributions', b.Uuid]">{{ b.ReferralCode }}</a></td>
+                <td>{{ b.MemberName }}</td>
+                <td>{{ b.CurrentLevel }} <span class="text-muted small">· {{ b.BoardName }}</span></td>
+                <td><da-status-chip [status]="b.Status" /></td>
+                <td>{{ b.CycleNumber }}</td>
+                <td class="text-end">{{ b.TotalPartnersUnder }}</td>
+                <td>{{ b.CreatedAt | when }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="da-cards p-2">
+        @for (b of pg.data; track b.Uuid) {
+          <article class="da-item-card">
+            <div class="d-flex gap-2 align-items-start"><div class="me-auto"><div class="da-mono fw-semibold">{{ b.ReferralCode }}</div><div class="small text-muted">{{ b.MemberName }}</div></div><da-status-chip [status]="b.Status" /></div>
+            <dl><dt>Level</dt><dd>{{ b.CurrentLevel }} · {{ b.BoardName }}</dd><dt>Partners under</dt><dd>{{ b.TotalPartnersUnder }}</dd><dt>Cycle</dt><dd>{{ b.CycleNumber }}</dd><dt>Created</dt><dd>{{ b.CreatedAt | when }}</dd></dl>
+            <a class="btn btn-outline-admin btn-touch w-100 mt-2" [routerLink]="['/board-contributions', b.Uuid]">View</a>
+          </article>
+        }
+      </div>
+      <div class="px-3 pb-3"><da-pager [meta]="pg.meta" (page)="goto($event)" /></div>
+    }
+  }
+</div>

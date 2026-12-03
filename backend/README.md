@@ -39,11 +39,13 @@ so the schema always matches `database/migrations`. `DB_TEST_USERNAME` needs CRE
 ## Serve
 
 ```bash
-composer serve         # = php -S localhost:8080 -t public  → API at http://localhost:8080/api/v1
+composer serve         # = php -S localhost:8080 -t public bin/dev-router.php  → API at http://localhost:8080/api/v1
 ```
 
-`public/index.php` is the front controller (`Adashe\Http\Application`). In Laragon you can also point
-a virtual host's document root at `backend/public`. Set a real `JWT_SECRET` in `.env` first
+`public/index.php` is the front controller (`Adashe\Http\Application`). `bin/dev-router.php` sends every request
+to it under the built-in server (without it, URLs ending in `.js`/`.yaml` such as `/api/docs/swagger-init.js` 404).
+In Laragon you can also point a virtual host's document root at `backend/public`; `public/.htaccess` does the same
+routing for Apache (needs `mod_rewrite`) and passes the `Authorization` header through. Set a real `JWT_SECRET` in `.env` first
 (`php -r "echo base64_encode(random_bytes(48));"`) — the API refuses to boot with a short or placeholder secret
 outside `APP_ENV=local|testing`.
 

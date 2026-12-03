@@ -1,0 +1,80 @@
+<div class="da-page-header">
+  <h1>Dashboard</h1>
+  <div class="da-actions">
+    <button type="button" class="btn btn-outline-admin btn-touch" (click)="res.load()" [disabled]="res.loading() || res.refreshing()" data-testid="refresh">
+      <i class="mdi mdi-refresh" aria-hidden="true"></i> Refresh
+    </button>
+  </div>
+</div>
+@if (res.refreshing()) { <div class="da-progress mb-2" role="progressbar" aria-label="Refreshing"></div> }
+@if (res.error(); as f) { <da-error-state [failure]="f" (retry)="res.load()" /> }
+
+<section aria-label="Key figures" class="row g-3 mb-4">
+  @if (res.loading()) {
+    @for (i of [1,2,3,4,5,6,7]; track i) {
+      <div class="col-12 col-sm-6 col-xl-3"><div class="da-card da-card-body"><div class="da-skeleton-bar mb-2" style="width:50%"></div><div class="da-skeleton-bar" style="height:1.6rem;width:70%"></div></div></div>
+    }
+  } @else if (res.error() && !res.data()) {
+    @for (i of [1,2,3,4]; track i) {
+      <div class="col-12 col-sm-6 col-xl-3"><div class="da-card da-card-body"><div class="da-kpi-value">—</div>
+        <button type="button" class="btn btn-link p-0 small" (click)="res.load()">Retry</button></div></div>
+    }
+  } @else {
+    @for (k of kpis(); track k.key) {
+      <div class="col-12 col-sm-6 col-xl-3">
+        @if (k.link) {
+          <a class="da-card da-card-body da-kpi" [routerLink]="k.link" [attr.data-testid]="k.testid">
+            <div class="d-flex align-items-center justify-content-between"><span class="da-kpi-label">{{ k.label }}</span><i class="mdi fs-4 text-success" [class]="'mdi fs-4 text-success ' + k.icon" aria-hidden="true"></i></div>
+            <div class="da-kpi-value" data-testid="kpi-value">{{ k.value }}</div>
+          </a>
+        } @else {
+          <div class="da-card da-card-body da-kpi" [attr.data-testid]="k.testid">
+            <div class="d-flex align-items-center justify-content-between"><span class="da-kpi-label">{{ k.label }}</span><i class="mdi fs-4 text-success" [class]="'mdi fs-4 text-success ' + k.icon" aria-hidden="true"></i></div>
+            <div class="da-kpi-value" data-testid="kpi-value">{{ k.value }}</div>
+          </div>
+        }
+      </div>
+    }
+  }
+</section>
+
+<div class="row g-3" [class.da-refreshing]="res.refreshing()">
+  <section class="col-12 col-xl-5" aria-labelledby="ar-title">
+    <div class="da-card h-100">
+      <div class="da-card-body"><h2 id="ar-title" class="h6 fw-bold mb-3">Action required</h2>
+        @if (res.loading()) { <da-skeleton [rows]="4" [cols]="2" /> }
+        @else {
+          <ul class="list-unstyled mb-0">
+            @for (a of actions(); track a.label) {
+              <li class="d-flex align-items-center gap-2 py-2 border-bottom" [attr.data-testid]="a.testid">
+                <i class="mdi fs-4 text-muted" [class]="'mdi fs-4 text-muted ' + a.icon" aria-hidden="true"></i>
+                <span class="me-auto">{{ a.label }}</span>
+                <span class="badge rounded-pill" [class.text-bg-warning]="a.value > 0" [class.text-bg-light]="a.value === 0">{{ a.value }}</span>
+                @if (a.link) { <a class="btn btn-sm btn-outline-admin btn-touch" [routerLink]="a.link" [queryParams]="$any(a).query ?? null">Open</a> }
+              </li>
+            }
+          </ul>
+        }
+      </div>
+    </div>
+  </section>
+  <section class="col-12 col-xl-7" aria-labelledby="ra-title">
+    <div class="da-card h-100">
+      <div class="da-card-body"><h2 id="ra-title" class="h6 fw-bold mb-3">Recent audit events</h2>
+        @if (res.loading()) { <da-skeleton [rows]="5" [cols]="3" /> }
+        @else if (!res.data()?.RecentAuditEvents?.length) { <da-empty-state icon="mdi-history" title="No audit events yet" /> }
+        @else {
+          <ul class="list-unstyled mb-0" data-testid="recent-audit">
+            @for (e of res.data()!.RecentAuditEvents!; track e.Id) {
+              <li class="d-flex flex-wrap gap-2 py-2 border-bottom small">
+                <span class="da-mono fw-semibold">{{ e.Action }}</span>
+                <span class="text-muted">{{ e.ActorType }}{{ e.ActorName ? ' · ' + e.ActorName : '' }}</span>
+                <span class="ms-auto text-muted">{{ e.CreatedAt | when }}</span>
+              </li>
+            }
+          </ul>
+        }
+      </div>
+    </div>
+  </section>
+</div>

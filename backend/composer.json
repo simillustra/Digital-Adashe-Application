@@ -39,7 +39,7 @@
     "test:unit": "phpunit --testsuite Unit",
     "serve": [
       "Composer\\Config::disableProcessTimeout",
-      "php -S localhost:8080 -t public"
+      "php -S localhost:8080 -t public bin/dev-router.php"
     ],
     "db:migrate": "php bin/db.php migrate",
     "db:seed": "php bin/db.php seed",

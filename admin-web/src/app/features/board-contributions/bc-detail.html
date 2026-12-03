@@ -1,0 +1,59 @@
+<nav aria-label="Breadcrumb" class="small mb-2"><a routerLink="/board-contributions">Board Contributions</a> <span class="text-muted">/ detail</span></nav>
+@if (res.error(); as f) { <da-error-state [failure]="f" (retry)="res.load()" /> }
+@if (res.loading()) { <div class="da-card"><da-skeleton [rows]="8" [cols]="3" /></div> }
+@if (b(); as b) {
+  <div class="da-page-header">
+    <h1 class="da-mono" data-testid="bc-code">{{ b.ReferralCode }}</h1>
+    <da-status-chip [status]="b.Status" size="md" />
+  </div>
+  <div class="row g-3" [class.da-refreshing]="res.refreshing()">
+    <section class="col-12 col-xl-5"><div class="da-card da-card-body h-100"><h2 class="h6 fw-bold">Status</h2>
+      <dl class="row small mb-0">
+        <dt class="col-6">Member</dt><dd class="col-6">
+          @if (auth.can('identity.read')) { <a [routerLink]="['/identities', b.PersonalIdentityUuid]">{{ b.MemberName }}</a> } @else { {{ b.MemberName }} }</dd>
+        <dt class="col-6">Level</dt><dd class="col-6 fw-semibold">{{ b.CurrentLevel }} · {{ b.BoardName }}</dd>
+        <dt class="col-6">Cycle</dt><dd class="col-6">{{ b.CycleNumber }}</dd>
+        <dt class="col-6">Partners under</dt><dd class="col-6">{{ b.TotalPartnersUnder }}</dd>
+        <dt class="col-6">Contribution</dt><dd class="col-6">{{ b.ContributionAmount | naira }} <da-status-chip [status]="b.ContributionStatus" /></dd>
+        <dt class="col-6">Has referred</dt><dd class="col-6">{{ b.HasReferred ? 'Yes' : 'No' }}</dd>
+        <dt class="col-6">Referral bonus paid</dt><dd class="col-6">{{ b.ReferralBonusPaid ? 'Yes' : 'No' }}</dd>
+        <dt class="col-6">Created</dt><dd class="col-6">{{ b.CreatedAt | when }}</dd>
+      </dl></div></section>
+    <section class="col-12 col-xl-7"><div class="da-card da-card-body h-100"><h2 class="h6 fw-bold">Tree <span class="text-muted fw-normal small">(2 generations, read-only)</span></h2>
+      <div class="da-tree-scroll" tabindex="0" aria-label="Board tree, scroll horizontally"><da-bc-tree [node]="b.Tree" /></div>
+    </div></section>
+
+    <section class="col-12"><div class="da-card"><div class="da-card-body pb-0"><h2 class="h6 fw-bold">Payout history</h2></div>
+      @if (!b.Payouts?.length) { <p class="text-muted small px-3 pb-3 mb-0">No payouts yet.</p> }
+      @else {
+        <div class="da-table-wrap table-responsive"><table class="table da-table" data-testid="bc-payouts">
+          <thead><tr><th scope="col">Level</th><th scope="col" class="text-end">Gross</th><th scope="col" class="text-end">Fee</th><th scope="col" class="text-end">Net</th><th scope="col">Status</th><th scope="col">Reference</th><th scope="col">Paid</th></tr></thead>
+          <tbody>@for (p of b.Payouts; track p.Uuid) {
+            <tr><td>{{ p.Level }} · {{ p.BoardName }}@if (p.IsReferralBonus) { <span class="badge text-bg-light ms-1">referral bonus</span> }</td>
+              <td class="text-end">{{ p.GrossAmount | naira }}</td><td class="text-end">{{ p.ReinsertionFee | naira }}</td><td class="text-end fw-semibold">{{ p.NetAmount | naira }}</td>
+              <td><da-status-chip [status]="p.Status" /></td><td class="da-mono small">{{ p.PaymentReference || '—' }}</td><td>{{ p.PaidAt | when }}</td></tr>
+          }</tbody></table></div>
+        <div class="da-cards p-2">@for (p of b.Payouts; track p.Uuid) {
+          <article class="da-item-card"><div class="d-flex"><span class="me-auto fw-semibold">{{ p.Level }} · {{ p.BoardName }}</span><da-status-chip [status]="p.Status" /></div>
+            <dl><dt>Net</dt><dd class="fw-semibold">{{ p.NetAmount | naira }}</dd><dt>Gross / fee</dt><dd>{{ p.GrossAmount | naira }} / {{ p.ReinsertionFee | naira }}</dd><dt>Reference</dt><dd class="da-mono">{{ p.PaymentReference || '—' }}</dd></dl></article>
+        }</div>
+      }
+    </div></section>
+
+    <section class="col-12 col-xl-6"><div class="da-card da-card-body h-100"><h2 class="h6 fw-bold">Reinsertions</h2>
+      @if (!b.Reinsertions?.length) { <p class="text-muted small mb-0">No reinsertion for this board contribution.</p> }
+      @else { <ul class="list-unstyled small mb-0">@for (r of b.Reinsertions; track $index) {
+        <li class="py-2 border-bottom">Cycle {{ $any(r).CycleNumber }} · gross {{ $any(r).GrossPayout | naira }} − fee {{ $any(r).FeeAmount | naira }} = <strong>{{ $any(r).NetPayout | naira }}</strong>
+          <span class="text-muted"> · {{ $any(r).CreatedAt | when }}</span><br>
+          <a [routerLink]="['/board-contributions', $any(r).OldBcUuid]">previous BC</a> → <a [routerLink]="['/board-contributions', $any(r).NewBcUuid]">new BC</a></li>
+      }</ul> }
+    </div></section>
+    <section class="col-12 col-xl-6"><div class="da-card da-card-body h-100"><h2 class="h6 fw-bold">History (audit)</h2>
+      @if (!b.History?.length) { <p class="text-muted small mb-0">No history.</p> }
+      @else { <ul class="list-unstyled small mb-0">@for (h of b.History; track $index) {
+        <li class="py-2 border-bottom"><details><summary><span class="da-mono fw-semibold">{{ $any(h).Action }}</span> <span class="text-muted">· {{ $any(h).ActorType }} · {{ $any(h).CreatedAt | when }}</span></summary>
+          <pre class="da-json mt-2 mb-0">{{ json($any(h).NewValues) }}</pre></details></li>
+      }</ul> }
+    </div></section>
+  </div>
+}

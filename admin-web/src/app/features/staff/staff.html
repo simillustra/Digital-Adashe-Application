@@ -1,0 +1,110 @@
+<div class="da-page-header">
+  <h1>Staff Users</h1>
+  @if (canWrite()) {
+    <div class="da-actions">
+      <button type="button" class="btn btn-admin-primary btn-touch" (click)="inviteOpen.set(!inviteOpen())" [attr.aria-expanded]="inviteOpen()" aria-controls="invite-form" data-testid="invite-toggle">
+        <i class="mdi mdi-account-plus-outline" aria-hidden="true"></i> Invite staff
+      </button>
+    </div>
+  }
+</div>
+
+@if (inviteOpen()) {
+  <form id="invite-form" class="da-card da-card-body mb-3" [formGroup]="invite" (ngSubmit)="sendInvite()" novalidate aria-labelledby="invite-title">
+    <h2 id="invite-title" class="h6 fw-bold">Invite a staff user</h2>
+    @if (inviteFailure(); as f) { <div class="alert alert-danger py-2 small" role="alert">{{ f.message }}</div> }
+    <div class="row g-2">
+      <div class="col-12 col-lg-3"><label class="form-label" for="i-name">Full name</label>
+        <input id="i-name" class="form-control" formControlName="FullName" [class.is-invalid]="inviteInvalid('FullName')" data-testid="invite-name">
+        <div class="invalid-feedback">{{ inviteFailure()?.fields?.['FullName']?.[0] || 'Full name is required.' }}</div></div>
+      <div class="col-12 col-lg-3"><label class="form-label" for="i-email">Email</label>
+        <input id="i-email" type="email" class="form-control" formControlName="Email" [class.is-invalid]="inviteInvalid('Email')" data-testid="invite-email">
+        <div class="invalid-feedback">{{ inviteFailure()?.fields?.['Email']?.[0] || 'A valid email is required.' }}</div></div>
+      <div class="col-12 col-lg-2"><label class="form-label" for="i-phone">Phone <span class="text-muted small">(optional)</span></label>
+        <input id="i-phone" class="form-control" formControlName="Phone"></div>
+      <div class="col-12 col-lg-2"><label class="form-label" for="i-role">Role</label>
+        <select id="i-role" class="form-select" formControlName="Role" [class.is-invalid]="inviteInvalid('Role')" data-testid="invite-role">
+          <option value="" disabled>Choose…</option>@for (r of roles; track r) { <option [value]="r">{{ r }}</option> }</select>
+        <div class="invalid-feedback">Choose a role.</div></div>
+      <div class="col-12 col-lg-2 d-flex align-items-end gap-2">
+        <button type="button" class="btn btn-outline-secondary btn-touch flex-fill" (click)="inviteOpen.set(false)">Cancel</button>
+        <button type="submit" class="btn btn-admin-primary btn-touch flex-fill" [disabled]="inviteBusy()" data-testid="invite-submit">
+          @if (inviteBusy()) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Inviting… } @else { Invite }</button>
+      </div>
+    </div>
+  </form>
+}
+
+<da-filter-panel [active]="activeFilters()">
+<form class="da-card da-card-body mb-3" (ngSubmit)="apply()" role="search" aria-label="Filter staff">
+  <div class="row g-2 align-items-end">
+    <div class="col-12 col-lg-5"><label class="form-label" for="s-search">Search</label><input id="s-search" class="form-control" name="search" [(ngModel)]="filters.search" placeholder="Name or email"></div>
+    <div class="col-6 col-lg-3"><label class="form-label" for="s-role">Role</label>
+      <select id="s-role" class="form-select" name="role" [(ngModel)]="filters.role"><option value="">Any</option>@for (r of roles; track r) { <option>{{ r }}</option> }</select></div>
+    <div class="col-6 col-lg-2"><label class="form-label" for="s-act">Status</label>
+      <select id="s-act" class="form-select" name="is_active" [(ngModel)]="filters.is_active"><option value="">Any</option><option value="true">Active</option><option value="false">Inactive</option></select></div>
+    <div class="col-12 col-lg-2"><button type="submit" class="btn btn-admin-primary btn-touch w-100">Apply</button></div>
+  </div>
+</form>
+</da-filter-panel>
+
+@if (res.refreshing()) { <div class="da-progress mb-2" role="progressbar" aria-label="Refreshing"></div> }
+@if (res.error(); as f) { <da-error-state [failure]="f" (retry)="res.load()" /> }
+<div class="da-card" [class.da-refreshing]="res.refreshing()">
+  @if (res.loading()) { <da-skeleton [rows]="5" [cols]="5" /> }
+  @else if (res.data(); as pg) {
+    @if (pg.data.length === 0) { <da-empty-state icon="mdi-account-tie-outline" title="No staff users match these filters" /> }
+    @else {
+      <div class="da-table-wrap table-responsive">
+        <table class="table da-table" data-testid="staff-table">
+          <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Last login</th>@if (canWrite()) { <th scope="col" class="text-end">Actions</th> }</tr></thead>
+          <tbody>
+            @for (u of pg.data; track u.Uuid) {
+              <tr [attr.data-testid]="'staff-row-' + u.Email">
+                <td class="fw-semibold">{{ u.FullName }} @if (isMe(u)) { <span class="badge text-bg-light">you</span> }
+                  @if (u.MustChangePassword) { <span class="badge text-bg-warning ms-1" title="Must change password at next sign-in">temp. password</span> }</td>
+                <td class="text-break">{{ u.Email }}</td>
+                <td>
+                  @if (canWrite()) {
+                    <label class="visually-hidden" [for]="'role-' + u.Uuid">Role of {{ u.FullName }}</label>
+                    <select [id]="'role-' + u.Uuid" class="form-select form-select-sm" [ngModel]="u.Role" [ngModelOptions]="{ standalone: true }" (ngModelChange)="changeRole(u, $event)" data-testid="staff-role">
+                      @for (r of roles; track r) { <option [value]="r">{{ r }}</option> }</select>
+                  } @else { {{ u.Role }} }
+                </td>
+                <td><da-status-chip [status]="u.IsActive ? 'ACTIVE' : 'INACTIVE'" /></td>
+                <td>{{ u.LastLoginAt | when }}</td>
+                @if (canWrite()) {
+                  <td class="text-end text-nowrap">
+                    @if (u.IsActive) { <button type="button" class="btn btn-sm btn-outline-danger btn-touch" (click)="setActive(u, false)" data-testid="staff-deactivate">Deactivate</button> }
+                    @else { <button type="button" class="btn btn-sm btn-outline-admin btn-touch" (click)="setActive(u, true)" data-testid="staff-activate">Activate</button> }
+                    <button type="button" class="da-icon-btn" (click)="resetPassword(u)" [attr.aria-label]="'Reset password of ' + u.FullName" title="Reset password"><i class="mdi mdi-lock-reset" aria-hidden="true"></i></button>
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="da-cards p-2">
+        @for (u of pg.data; track u.Uuid) {
+          <article class="da-item-card">
+            <div class="d-flex gap-2 align-items-start"><div class="me-auto min-w-0"><div class="fw-semibold">{{ u.FullName }}</div><div class="small text-muted text-break">{{ u.Email }}</div></div>
+              <da-status-chip [status]="u.IsActive ? 'ACTIVE' : 'INACTIVE'" /></div>
+            <dl><dt>Role</dt><dd>{{ u.Role }}</dd><dt>Last login</dt><dd>{{ u.LastLoginAt | when }}</dd></dl>
+            @if (canWrite()) {
+              <label class="form-label small mt-2" [for]="'mrole-' + u.Uuid">Change role</label>
+              <select [id]="'mrole-' + u.Uuid" class="form-select" [ngModel]="u.Role" [ngModelOptions]="{ standalone: true }" (ngModelChange)="changeRole(u, $event)">
+                @for (r of roles; track r) { <option [value]="r">{{ r }}</option> }</select>
+              <div class="d-flex gap-2 mt-2">
+                @if (u.IsActive) { <button type="button" class="btn btn-outline-danger btn-touch flex-fill" (click)="setActive(u, false)">Deactivate</button> }
+                @else { <button type="button" class="btn btn-outline-admin btn-touch flex-fill" (click)="setActive(u, true)">Activate</button> }
+                <button type="button" class="btn btn-outline-secondary btn-touch flex-fill" (click)="resetPassword(u)">Reset password</button>
+              </div>
+            }
+          </article>
+        }
+      </div>
+      <div class="px-3 pb-3"><da-pager [meta]="pg.meta" (page)="goto($event)" /></div>
+    }
+  }
+</div>

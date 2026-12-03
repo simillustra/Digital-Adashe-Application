@@ -1,6 +1,13 @@
-# Phase 5 PHPUnit log (sandbox) — 2026-12-03T12:17Z — PHP 8.3.6 — PHPUnit 9.6 (your machine: PHPUnit 11 via composer evidence:phase5)
+# Phase 5 PHPUnit log — 2026-12-03T12:54Z — PHP 8.2.9 — exit 0
 
-PHPUnit 9.6.17 by Sebastian Bergmann and contributors.
+PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.2.9
+Configuration: C:\laragon\www\digital-adashe.io\backend\phpunit.xml
+
+................................................                  48 / 48 (100%)
+
+Time: 00:39.321, Memory: 16.00 MB
 
 Admin Identity Api (Adashe\Tests\Integration\Http\AdminIdentityApi)
  ✔ List filters search and kyc queue order
@@ -65,7 +72,5 @@ Role Matrix (Adashe\Tests\Integration\Http\RoleMatrix)
  ✔ Every role on every admin route
  ✔ Reports are permission checked per type
  ✔ Member cannot mark paid or change kyc
-
-Time: 00:03, Memory: 14.00 MB
 
 OK (48 tests, 1257 assertions)

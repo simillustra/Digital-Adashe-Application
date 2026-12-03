@@ -1,0 +1,74 @@
+<div class="da-page-header">
+  <h1>Audit Log</h1>
+  <div class="da-actions">
+    <button type="button" class="btn btn-outline-admin btn-touch" (click)="exportCsv()" [disabled]="exporting()" data-testid="audit-export">
+      @if (exporting()) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> } @else { <i class="mdi mdi-file-delimited-outline" aria-hidden="true"></i> } Export CSV
+    </button>
+  </div>
+</div>
+<da-filter-panel [active]="activeFilters()">
+<form class="da-card da-card-body mb-3" (ngSubmit)="apply()" role="search" aria-label="Filter audit log">
+  <div class="row g-2 align-items-end">
+    <div class="col-6 col-lg-2"><label class="form-label" for="a-from">From</label><input id="a-from" type="date" class="form-control" name="from" [(ngModel)]="filters.from" data-testid="audit-from"></div>
+    <div class="col-6 col-lg-2"><label class="form-label" for="a-to">To</label><input id="a-to" type="date" class="form-control" name="to" [(ngModel)]="filters.to" data-testid="audit-to"></div>
+    <div class="col-6 col-lg-2"><label class="form-label" for="a-at">Actor type</label>
+      <select id="a-at" class="form-select" name="actor_type" [(ngModel)]="filters.actor_type" data-testid="audit-actor-type"><option value="">Any</option><option>ADMIN</option><option>MEMBER</option><option>SYSTEM</option></select></div>
+    <div class="col-6 col-lg-2"><label class="form-label" for="a-aid">Actor id</label><input id="a-aid" type="number" min="1" class="form-control" name="actor_id" [(ngModel)]="filters.actor_id"></div>
+    <div class="col-12 col-lg-4"><label class="form-label" for="a-action">Action</label><input id="a-action" class="form-control" name="action" [(ngModel)]="filters.action" placeholder="e.g. KYC_VERIFIED" data-testid="audit-action"></div>
+    <div class="col-6 col-lg-3"><label class="form-label" for="a-et">Entity type</label><input id="a-et" class="form-control" name="entity_type" [(ngModel)]="filters.entity_type" placeholder="e.g. payout_ledger"></div>
+    <div class="col-6 col-lg-2"><label class="form-label" for="a-eid">Entity id</label><input id="a-eid" type="number" min="1" class="form-control" name="entity_id" [(ngModel)]="filters.entity_id"></div>
+    <div class="col-12 col-lg-7 d-flex gap-2 justify-content-end">
+      <button type="button" class="btn btn-outline-secondary btn-touch" (click)="reset()">Reset</button>
+      <button type="submit" class="btn btn-admin-primary btn-touch" data-testid="audit-apply"><i class="mdi mdi-magnify" aria-hidden="true"></i> Apply</button>
+    </div>
+  </div>
+</form>
+</da-filter-panel>
+
+@if (res.refreshing()) { <div class="da-progress mb-2" role="progressbar" aria-label="Refreshing"></div> }
+@if (res.error(); as f) { <da-error-state [failure]="f" (retry)="res.load()" /> }
+<div class="da-card" [class.da-refreshing]="res.refreshing()">
+  @if (res.loading()) { <da-skeleton [rows]="8" [cols]="5" /> }
+  @else if (res.data(); as pg) {
+    @if (pg.data.length === 0) { <da-empty-state icon="mdi-history" title="No audit events for this filter"><button class="btn btn-outline-admin btn-touch" (click)="reset()">Clear filters</button></da-empty-state> }
+    @else {
+      <div class="da-table-wrap table-responsive">
+        <table class="table da-table" data-testid="audit-table">
+          <thead><tr><th scope="col" style="width:44px"><span class="visually-hidden">Expand</span></th><th scope="col">Time</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Entity</th><th scope="col">IP</th><th scope="col">Summary</th></tr></thead>
+          <tbody>
+            @for (e of pg.data; track e.Id) {
+              <tr [class.table-row-selected]="isOpen(e)">
+                <td><button type="button" class="da-icon-btn" (click)="toggle(e)" [attr.aria-expanded]="isOpen(e)" [attr.aria-controls]="'ad-' + e.Id" [attr.aria-label]="(isOpen(e) ? 'Hide' : 'Show') + ' details of event ' + e.Id">
+                  <i class="mdi" [class]="isOpen(e) ? 'mdi mdi-chevron-down' : 'mdi mdi-chevron-right'" aria-hidden="true"></i></button></td>
+                <td class="text-nowrap">{{ e.CreatedAt | when }}</td>
+                <td>{{ e.ActorType }}{{ e.ActorId ? ' #' + e.ActorId : '' }}<br><span class="small text-muted">{{ e.ActorName || '' }}</span></td>
+                <td class="da-mono fw-semibold">{{ e.Action }}</td>
+                <td class="small">{{ e.EntityType || '—' }}{{ e.EntityId ? ' #' + e.EntityId : '' }}</td>
+                <td class="da-mono small">{{ e.IpAddress || '—' }}</td>
+                <td class="small text-muted text-truncate" style="max-width:280px">{{ summary(e) }}</td>
+              </tr>
+              @if (isOpen(e)) {
+                <tr [id]="'ad-' + e.Id"><td colspan="7" class="bg-light">
+                  <div class="row g-2"><div class="col-md-6"><div class="small fw-semibold">Old values</div><pre class="da-json mb-0">{{ json(e.OldValues) }}</pre></div>
+                    <div class="col-md-6"><div class="small fw-semibold">New values</div><pre class="da-json mb-0">{{ json(e.NewValues) }}</pre></div></div>
+                  @if (e.UserAgent) { <div class="small text-muted mt-2 text-break">User agent: {{ e.UserAgent }}</div> }
+                </td></tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="da-cards p-2">
+        @for (e of pg.data; track e.Id) {
+          <article class="da-item-card" [class.table-row-selected]="isOpen(e)">
+            <div class="d-flex gap-2"><span class="da-mono fw-semibold me-auto text-break">{{ e.Action }}</span><span class="small text-muted text-nowrap">{{ e.CreatedAt | when }}</span></div>
+            <dl><dt>Actor</dt><dd>{{ e.ActorType }}{{ e.ActorName ? ' · ' + e.ActorName : '' }}</dd><dt>Entity</dt><dd>{{ e.EntityType || '—' }}{{ e.EntityId ? ' #' + e.EntityId : '' }}</dd><dt>IP</dt><dd class="da-mono">{{ e.IpAddress || '—' }}</dd></dl>
+            <button type="button" class="btn btn-outline-admin btn-touch w-100 mt-2" (click)="toggle(e)" [attr.aria-expanded]="isOpen(e)">{{ isOpen(e) ? 'Hide details' : 'Show details' }}</button>
+            @if (isOpen(e)) { <div class="small fw-semibold mt-2">Old values</div><pre class="da-json">{{ json(e.OldValues) }}</pre><div class="small fw-semibold">New values</div><pre class="da-json mb-0">{{ json(e.NewValues) }}</pre> }
+          </article>
+        }
+      </div>
+      <div class="px-3 pb-3"><da-pager [meta]="pg.meta" (page)="goto($event)" /></div>
+    }
+  }
+</div>

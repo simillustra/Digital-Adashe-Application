@@ -75,6 +75,7 @@ final class SystemController
 <meta charset="utf-8">
 <title>Digital Adashe API v1 — Swagger UI</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="$s/swagger-ui.css" integrity="{$sri['css']}" crossorigin="anonymous">
 </head>
 <body>

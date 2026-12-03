@@ -25,7 +25,7 @@
         "request": "GET /api/v1/me/board-contributions with A's token",
         "status": 200,
         "uuids": [
-            "15644349-c105-4b5d-910e-aaeb9961eec6"
+            "0e1981ba-5e93-4cb8-a546-e6add0764f6f"
         ],
         "contains_B": false
     },

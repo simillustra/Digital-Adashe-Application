@@ -1,0 +1,14 @@
+# Apache (Laragon virtual host with document root = backend/public): send every request that is not
+# an existing file to the front controller, so /api/docs/swagger-init.js and /api/docs/openapi.yaml reach the API.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Pass the Authorization header through to PHP (read as REDIRECT_HTTP_AUTHORIZATION by ServerRequestFactory).
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+Options -Indexes

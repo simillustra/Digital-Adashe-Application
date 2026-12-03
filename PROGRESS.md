@@ -19,7 +19,7 @@
 | 3 | Board Contribution + Placement | `IN PROGRESS` (awaiting gate review; Phases 0–2 not yet PASSED) | — | |
 | 4 | Progression / Payouts / Reinsertion | `IN PROGRESS` (T1–T5 green locally 2026-12-03, `evidence/phase4/`; awaiting gate review; Phases 0–3 not yet PASSED) | — | |
 | 5 | RBAC + OpenAPI freeze | `IN PROGRESS` (all deliverables built, 188 tests green in sandbox; awaiting local run, gate review, tag `api-v1.0`) | — | |
-| 6 | Admin Web | `NOT STARTED` | — | |
+| 6 | Admin Web | `IN PROGRESS` (all deliverables built; e2e 22/22 + unit 27/27 green in sandbox; awaiting local run, gate review — Phase 5 / `api-v1.0` still open) | — | |
 | 7 | Member Web | `NOT STARTED` | — | |
 | 8 | Mobile (Ionic + Capacitor) | `NOT STARTED` | — | |
 | 9 | Hardening / E2E / Security | `NOT STARTED` | — | |
@@ -368,37 +368,47 @@
 
 **Goal:** Angular 20 admin console against frozen OpenAPI.
 
-**Status:** `NOT STARTED`  
-**Depends on:** Phase 5 PASSED (`api-v1.0`)  
-**Started:** —  
+**Status:** `IN PROGRESS` (built and verified in sandbox; awaiting local run + gate review)  
+**Depends on:** Phase 5 PASSED (`api-v1.0`) — ⚠️ **not yet met**; built on explicit instruction against `openapi.yaml` as of end of Phase 5 (see `admin-web/PHASE6_NOTES.md` → Gate order)  
+**Started:** 2026-12-03  
 **Passed:** —
 
 ### Checklist
 
-- [ ] Angular 20 + Bootstrap 5 + `@mdi/font` + SweetAlert2
-- [ ] API client from `openapi.yaml` (no divergent DTOs)
-- [ ] Login
-- [ ] Dashboard KPIs from API
-- [ ] Personal Identities + KYC queue (approve/reject + Swal)
-- [ ] Board Contributions list/detail
-- [ ] Payouts: batch-run + mark-paid (Swal confirm)
-- [ ] Audit log viewer
-- [ ] Staff users (Super Admin)
-- [ ] Menu items hidden by role
-- [ ] UI states: loading, disabled, empty, focus rings, table selected
-- [ ] Responsive: sidebar ≥992px; off-canvas + cards &lt;992px
-- [ ] Smoke test: login → KYC approve path
+- [x] Angular 20 + Bootstrap 5 + `@mdi/font` + SweetAlert2 — `admin-web/package.json`
+- [x] API client from `openapi.yaml` (no divergent DTOs) — openapi-typescript → `src/app/core/api/schema.d.ts`; `npm run api:check` guards drift
+- [x] Login — incl. forced password change, refresh rotation, sign-out revokes refresh token
+- [x] Dashboard KPIs from API — e2e compares every KPI to `GET /admin/dashboard`
+- [x] Personal Identities + KYC queue (approve/reject + Swal) — reject requires reason; sticky decision bar on detail
+- [x] Board Contributions list/detail — filters, tree, payouts, history
+- [x] Payouts: batch-run + mark-paid (Swal confirm) — mark-paid requires PaymentReference, READY + `payout.mark_paid` only; bulk select; CSV
+- [x] Audit log viewer — filters, expandable old/new JSON, CSV export
+- [x] Staff users (Super Admin) — invite (temp password shown once), role, activate/deactivate, reset password
+- [x] Menu items hidden by role — driven by `/admin/auth/me` Permissions; unit test per role (7) + e2e
+- [x] UI states: loading, disabled, empty, focus rings, table selected, error, hover (Interaction States PRD); axe WCAG 2.1 AA: 0 serious/critical
+- [x] Responsive: sidebar ≥992px; off-canvas + cards &lt;992px; touch targets ≥44px (e2e at 375px)
+- [x] Smoke test: login → KYC approve path — `e2e/02-kyc.spec.ts`, `e2e/mobile.spec.ts`
+- [ ] Local run on dev machine (`npm install`, `npm run test:ci`, `npm run e2e`)
+- [ ] `npm run api:check` green at tag `api-v1.0`
+- [ ] Human gate review
 
 ### Evidence
 
 | Item | Link / path | Notes |
 |------|-------------|-------|
-| Screenshots (desktop + 375px) | | |
-| Smoke test notes / Playwright log | | |
+| Screenshots (desktop + 375px) | `evidence/phase6/screenshots/` | `desktop-01…11` (1366×900), `mobile-01…05` (375×812): login error, CEO dashboard, KYC queue + confirm, rejected identity, payouts (calculated → confirm → paid, bulk selected), staff invite, audit log; mobile dashboard, off-canvas, payout cards, KYC detail + Swal |
+| Smoke test notes / Playwright log | `evidence/phase6/e2e.log` | `22 passed` against real backend (php -S + fresh DB) through the ng serve proxy; desktop + mobile-375 projects; incl. 8 axe-core a11y scans |
+| Unit tests | `evidence/phase6/unit-tests.log` | `TOTAL: 27 SUCCESS` (Karma, ChromeHeadless) — auth/refresh/guards, menu per role, error mapping, chips, payouts actions |
+| Production build | `evidence/phase6/build.log` | 0 warnings; initial 937 kB raw / 163 kB transfer |
+| OpenAPI types in sync | `evidence/phase6/api-check.log` | `✔ API types match openapi.yaml` |
+| Decisions / scope | `admin-web/PHASE6_NOTES.md`, `admin-web/README.md` | No business rules in UI, token storage, what was deliberately not built |
 
 ### Notes / blockers
 
-_…_
+- **Gate order:** Phase 5 is not PASSED and `api-v1.0` is not tagged. Phase 6 cannot be PASSED before that; after tagging, re-run `npm run api:check`.
+- No backend or `openapi.yaml` change was made in Phase 6.
+- Not built (not Phase 6 deliverables / no endpoint): global search, notification bell, charts, force-advance, matrices, risk, benefits, security, settings, roles screens, impersonation.
+- E2E needs a throwaway DB, `E2E_SUPER_EMAIL` / `E2E_SUPER_PASSWORD`, and `RATE_LIMIT_AUTH_PER_MINUTE=200` for the run (README).
 
 ---
 
@@ -553,6 +563,7 @@ _…_
 
 | Date | Phase | What was done | Result |
 |------|------:|---------------|--------|
+| 2026-12-03 | 6 | Admin Web (Angular 20): login, dashboard, identities + KYC queue, BCs, payouts batch/mark-paid, audit log, staff users; permission-driven menu; Interaction States + responsive (375 px); generated API types + drift check; 27 unit + 22 Playwright e2e (incl. axe) | Sandbox e2e 22/22 · unit 27/27 · build 0 warnings — awaiting local run, gate, and Phase 5 / `api-v1.0` |
 | 2026-12-03 | 5 | Admin API surface (39 admin + health routes), permission-based RBAC, staff refresh/logout/password/invite, migration 0031, 4 templates, single openapi.yaml + Swagger UI, RoleMatrix/IDOR/OpenAPI contract + 5 admin test classes | Sandbox 188/188 OK — awaiting local run, gate, tag `api-v1.0` |
 | 2026-12-03 | 4 | Local run 3: `composer evidence:phase4` | **5/5 green** locally, progression 4.9 s |
 | 2026-12-03 | 4 | Local run 2: all T4 amounts passed, only NFR timing failed (276 s on dev MySQL). Engine now reads each ancestor chain in one query, caches levels, batches notifications: 10,258 → 2,942 statements, ~1,500 → 384 commits; T4 reports commit latency | Sandbox 152/152 OK · progression 1.2 s — re-run locally |

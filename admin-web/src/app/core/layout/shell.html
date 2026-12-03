@@ -1,0 +1,45 @@
+<a class="visually-hidden-focusable da-skip" href="#main">Skip to content</a>
+
+<header class="da-topbar">
+  <button #hamburger type="button" class="btn da-icon-btn d-lg-none" (click)="toggle()" [attr.aria-expanded]="open()"
+          aria-controls="da-sidebar" aria-label="Open menu" data-testid="hamburger">
+    <i class="mdi mdi-menu fs-4" aria-hidden="true"></i>
+  </button>
+  <a routerLink="/" class="da-brand"><i class="mdi mdi-shield-account fs-4" aria-hidden="true"></i><span>Adashe <small>Admin</small></span></a>
+  @if (auth.me(); as me) {
+    <div class="ms-auto d-flex align-items-center gap-2 min-w-0">
+      <div class="text-end min-w-0 d-none d-sm-block">
+        <div class="fw-semibold text-truncate" data-testid="admin-name">{{ me.FullName }}</div>
+      </div>
+      <span class="da-role-badge" data-testid="role-badge" [title]="'Signed in as ' + me.Role">{{ me.Role?.replace('_', ' ') }}</span>
+      <button type="button" class="btn da-icon-btn" (click)="logout()" aria-label="Sign out" title="Sign out" data-testid="logout">
+        <i class="mdi mdi-logout fs-5" aria-hidden="true"></i>
+      </button>
+    </div>
+  }
+</header>
+
+@if (open()) { <div class="da-backdrop d-lg-none" (click)="close()" aria-hidden="true"></div> }
+
+<nav id="da-sidebar" class="da-sidebar" [class.open]="open()" aria-label="Main navigation"
+     [attr.aria-modal]="open() ? true : null" [attr.role]="open() ? 'dialog' : null"
+     [cdkTrapFocus]="open()" [cdkTrapFocusAutoCapture]="open()" data-testid="sidebar">
+  <div class="d-flex d-lg-none justify-content-between align-items-center px-3 pt-3">
+    <span class="fw-semibold">Menu</span>
+    <button type="button" class="btn da-icon-btn" (click)="close()" aria-label="Close menu"><i class="mdi mdi-close fs-5" aria-hidden="true"></i></button>
+  </div>
+  @for (section of nav(); track section.title) {
+    <div class="da-nav-section">
+      <div class="da-nav-title">{{ section.title }}</div>
+      @for (item of section.items; track item.route) {
+        <a class="da-nav-item" [routerLink]="item.route" routerLinkActive="active" ariaCurrentWhenActive="page" [attr.data-testid]="'nav-' + item.route.slice(1)">
+          <i class="mdi" [class]="'mdi ' + item.icon" aria-hidden="true"></i><span>{{ item.label }}</span>
+        </a>
+      }
+    </div>
+  }
+</nav>
+
+<main id="main" class="da-main" tabindex="-1">
+  <router-outlet />
+</main>

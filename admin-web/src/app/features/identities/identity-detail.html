@@ -1,0 +1,93 @@
+<nav aria-label="Breadcrumb" class="small mb-2"><a routerLink="/identities">Personal Identities</a> <span class="text-muted">/ detail</span></nav>
+@if (res.error(); as f) { <da-error-state [failure]="f" (retry)="res.load()" /> }
+@if (res.loading()) { <div class="da-card"><da-skeleton [rows]="8" [cols]="2" /></div> }
+@if (p(); as p) {
+  <div [class.da-has-sticky]="showKyc()">
+    <div class="da-page-header">
+      <h1 data-testid="identity-name">{{ p.FullName }}</h1>
+      <da-status-chip [status]="p.KycStatus" size="md" data-testid="identity-kyc" />
+      <da-status-chip [status]="p.AccountStatus" size="md" />
+      @if (canStatus()) {
+        <div class="da-actions">
+          @if (p.AccountStatus === 'ACTIVE') { <button type="button" class="btn btn-outline-danger btn-touch" (click)="status('SUSPENDED')"><i class="mdi mdi-account-cancel-outline" aria-hidden="true"></i> Suspend</button> }
+          @if (p.AccountStatus === 'SUSPENDED') { <button type="button" class="btn btn-outline-admin btn-touch" (click)="status('ACTIVE')"><i class="mdi mdi-account-check-outline" aria-hidden="true"></i> Re-activate</button> }
+          <button type="button" class="btn btn-outline-secondary btn-touch" (click)="status('CLOSED')">Close account</button>
+        </div>
+      }
+    </div>
+
+    <div class="row g-3" [class.da-refreshing]="res.refreshing()">
+      <section class="col-12 col-xl-6"><div class="da-card da-card-body h-100"><h2 class="h6 fw-bold">Profile</h2>
+        <dl class="row mb-0 small">
+          <dt class="col-5">Phone</dt><dd class="col-7 da-mono">{{ p.Phone }}</dd>
+          <dt class="col-5">Email</dt><dd class="col-7 text-break">{{ p.Email || '—' }}</dd>
+          <dt class="col-5">Government ID</dt><dd class="col-7">{{ p.GovIdType }} · <span class="da-mono">{{ p.GovIdNumber }}</span></dd>
+          <dt class="col-5">Date of birth</dt><dd class="col-7">{{ p.DateOfBirth || '—' }}</dd>
+          <dt class="col-5">Gender</dt><dd class="col-7">{{ p.Gender || '—' }}</dd>
+          <dt class="col-5">Address</dt><dd class="col-7">{{ p.Address || '—' }}{{ p.StateOfResidence ? ', ' + p.StateOfResidence : '' }}</dd>
+          <dt class="col-5">KYC verified</dt><dd class="col-7">{{ p.KycVerifiedAt | when }}</dd>
+          <dt class="col-5">Member since</dt><dd class="col-7">{{ p.CreatedAt | when }}</dd>
+        </dl></div></section>
+      <section class="col-12 col-xl-6"><div class="da-card da-card-body h-100"><h2 class="h6 fw-bold">Bank &amp; next of kin</h2>
+        <dl class="row mb-0 small">
+          <dt class="col-5">Bank</dt><dd class="col-7">{{ p.BankName || '—' }}</dd>
+          <dt class="col-5">Account number</dt><dd class="col-7 da-mono">{{ p.BankAccountNumber || '—' }}</dd>
+          <dt class="col-5">Account name</dt><dd class="col-7">{{ p.BankAccountName || '—' }}</dd>
+          <dt class="col-5">Next of kin</dt><dd class="col-7">{{ p.NextOfKinName || '—' }}{{ p.NextOfKinRelation ? ' (' + p.NextOfKinRelation + ')' : '' }}</dd>
+          <dt class="col-5">Next of kin phone</dt><dd class="col-7 da-mono">{{ p.NextOfKinPhone || '—' }}</dd>
+          <dt class="col-5">Total contributed</dt><dd class="col-7">{{ p.TotalContributed | naira }}</dd>
+          <dt class="col-5">Payouts received</dt><dd class="col-7">{{ p.TotalPayoutReceived | naira }}</dd>
+          <dt class="col-5">Wallet</dt><dd class="col-7 fw-semibold">{{ p.WalletBalance | naira }}</dd>
+        </dl></div></section>
+
+      <section class="col-12"><div class="da-card da-card-body"><h2 class="h6 fw-bold">Board Contributions</h2>
+        @if (!p.BoardContributions?.length) { <p class="text-muted small mb-0">No Board Contributions yet.</p> }
+        @else {
+          <ul class="list-unstyled mb-0">
+            @for (b of p.BoardContributions; track $any(b).Uuid) {
+              <li class="d-flex flex-wrap align-items-center gap-2 py-2 border-bottom">
+                @if (auth.can('network.read')) { <a class="da-mono fw-semibold" [routerLink]="['/board-contributions', $any(b).Uuid]">{{ $any(b).ReferralCode }}</a> }
+                @else { <span class="da-mono fw-semibold">{{ $any(b).ReferralCode }}</span> }
+                <span>{{ $any(b).CurrentLevel }} · {{ $any(b).BoardName }}</span>
+                <da-status-chip [status]="$any(b).Status" />
+                <span class="small text-muted ms-auto">cycle {{ $any(b).CycleNumber }} · {{ $any(b).TotalPartnersUnder }} under</span>
+              </li>
+            }
+          </ul>
+        }
+      </div></section>
+
+      <section class="col-12 col-xl-6"><div class="da-card da-card-body h-100"><h2 class="h6 fw-bold">Recent wallet transactions</h2>
+        @if (!p.RecentWalletTransactions?.length) { <p class="text-muted small mb-0">No wallet transactions.</p> }
+        @else {
+          <ul class="list-unstyled mb-0 small">
+            @for (t of p.RecentWalletTransactions; track $any(t).Uuid) {
+              <li class="d-flex gap-2 py-2 border-bottom"><span class="me-auto">{{ $any(t).Type }}<br><span class="text-muted">{{ $any(t).CreatedAt | when }}</span></span>
+                <span class="text-end fw-semibold">{{ $any(t).Amount | naira }}<br><span class="text-muted fw-normal">bal. {{ $any(t).BalanceAfter | naira }}</span></span></li>
+            }
+          </ul>
+        }
+      </div></section>
+      <section class="col-12 col-xl-6"><div class="da-card da-card-body h-100"><h2 class="h6 fw-bold">Recent notifications</h2>
+        @if (!p.RecentNotifications?.length) { <p class="text-muted small mb-0">No notifications.</p> }
+        @else {
+          <ul class="list-unstyled mb-0 small">
+            @for (n of p.RecentNotifications; track $any(n).Id) {
+              <li class="d-flex flex-wrap gap-2 py-2 border-bottom"><span class="da-mono">{{ $any(n).TemplateKey }}</span><da-status-chip [status]="$any(n).Status" /><span class="ms-auto text-muted">{{ $any(n).CreatedAt | when }}</span></li>
+            }
+          </ul>
+        }
+      </div></section>
+    </div>
+
+    @if (showKyc()) {
+      <div class="da-sticky-bar" role="region" aria-label="KYC decision" data-testid="kyc-decision-bar">
+        <span class="me-auto small d-none d-md-inline"><i class="mdi mdi-card-account-details-outline" aria-hidden="true"></i> KYC is <strong>{{ p.KycStatus }}</strong></span>
+        @if (p.KycStatus === 'PENDING') {
+          <button type="button" class="btn btn-outline-danger btn-touch btn-lg" (click)="reject()" data-testid="kyc-reject"><i class="mdi mdi-close" aria-hidden="true"></i> Reject</button>
+        }
+        <button type="button" class="btn btn-admin-primary btn-touch btn-lg" (click)="approve()" data-testid="kyc-approve"><i class="mdi mdi-check" aria-hidden="true"></i> Approve</button>
+      </div>
+    }
+  </div>
+}

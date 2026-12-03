@@ -1,0 +1,101 @@
+<div class="da-page-header">
+  <h1>Payouts</h1>
+  <div class="da-actions">
+    @if (canExport()) {
+      <button type="button" class="btn btn-outline-admin btn-touch" (click)="exportCsv()" [disabled]="exportBusy()" data-testid="export-csv">
+        @if (exportBusy()) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> } @else { <i class="mdi mdi-file-delimited-outline" aria-hidden="true"></i> } Export CSV
+      </button>
+    }
+    @if (canBatch()) {
+      <button type="button" class="btn btn-admin-primary btn-touch" (click)="batchRun()" [disabled]="batchBusy()" data-testid="batch-run">
+        <i class="mdi mdi-playlist-check" aria-hidden="true"></i> Run payout batch
+      </button>
+    }
+  </div>
+</div>
+
+<div class="da-pills mb-2" role="group" aria-label="Filter by status">
+  <button type="button" class="da-pill" [class.selected]="!query().status" [attr.aria-pressed]="!query().status" (click)="setStatus(null)">All</button>
+  @for (s of statusPills; track s) {
+    <button type="button" class="da-pill" [class.selected]="query().status === s" [attr.aria-pressed]="query().status === s" (click)="setStatus(s)" [attr.data-testid]="'pill-' + s">{{ s }}</button>
+  }
+</div>
+<da-filter-panel [active]="activeFilters()">
+<form class="da-card da-card-body mb-3" (ngSubmit)="apply()" aria-label="More filters">
+  <div class="row g-2 align-items-end">
+    <div class="col-12 col-md-3"><label class="form-label" for="p-level">Level</label>
+      <select id="p-level" class="form-select" name="level" [(ngModel)]="filters.level"><option value="">Any</option>@for (l of levels; track l) { <option>{{ l }}</option> }</select></div>
+    <div class="col-6 col-md-3"><label class="form-label" for="p-from">From</label><input id="p-from" type="date" class="form-control" name="from" [(ngModel)]="filters.from"></div>
+    <div class="col-6 col-md-3"><label class="form-label" for="p-to">To</label><input id="p-to" type="date" class="form-control" name="to" [(ngModel)]="filters.to"></div>
+    <div class="col-12 col-md-3"><button type="submit" class="btn btn-admin-primary btn-touch w-100">Apply</button></div>
+  </div>
+</form>
+</da-filter-panel>
+
+@if (res.refreshing()) { <div class="da-progress mb-2" role="progressbar" aria-label="Refreshing"></div> }
+@if (res.error(); as f) { <da-error-state [failure]="f" (retry)="res.load()" /> }
+<div [class.da-has-sticky]="selected().size > 0">
+<div class="da-card" [class.da-refreshing]="res.refreshing()">
+  @if (res.loading()) { <da-skeleton [rows]="6" [cols]="6" /> }
+  @else if (res.data(); as pg) {
+    @if (pg.data.length === 0) {
+      <da-empty-state icon="mdi-cash-remove" [title]="query().status === 'READY' ? 'No payouts in READY status' : 'No payouts match these filters'"
+        [message]="query().status === 'READY' && canBatch() ? 'Run the payout batch to move CALCULATED payouts to READY.' : ''" />
+    } @else {
+      <div class="da-table-wrap table-responsive">
+        <table class="table da-table" data-testid="payouts-table">
+          <thead><tr>
+            @if (canPay()) {
+              <th scope="col" style="width:44px"><input class="form-check-input" type="checkbox" [checked]="allReadySelected()" [disabled]="readyRows().length === 0"
+                (change)="toggleAll()" aria-label="Select all READY payouts on this page" data-testid="select-all"></th>
+            }
+            <th scope="col">Member</th><th scope="col">Level</th><th scope="col" class="text-end">Gross</th><th scope="col" class="text-end">Net</th><th scope="col">Status</th><th scope="col">Created</th><th scope="col">Reference</th>
+            @if (canPay()) { <th scope="col" class="text-end">Action</th> }
+          </tr></thead>
+          <tbody>
+            @for (r of pg.data; track r.Uuid) {
+              <tr [class.table-row-selected]="isSelected(r)" [attr.data-testid]="'payout-row-' + r.Uuid">
+                @if (canPay()) {
+                  <td>@if (r.Status === 'READY') { <input class="form-check-input" type="checkbox" [checked]="isSelected(r)" (change)="toggle(r)" [attr.aria-label]="'Select payout for ' + r.MemberName"> }</td>
+                }
+                <td>@if (auth.can('identity.read')) { <a [routerLink]="['/identities', r.PersonalIdentityUuid]">{{ r.MemberName }}</a> } @else { {{ r.MemberName }} }</td>
+                <td>{{ r.Level }} <span class="text-muted small">· {{ r.BoardName }}</span>@if (r.IsReferralBonus) { <span class="badge text-bg-light ms-1">bonus</span> }</td>
+                <td class="text-end">{{ r.GrossAmount | naira }}</td>
+                <td class="text-end fw-semibold">{{ r.NetAmount | naira }}</td>
+                <td><da-status-chip [status]="r.Status" /></td>
+                <td>{{ r.CreatedAt | when }}</td>
+                <td class="da-mono small">{{ r.PaymentReference || '—' }}</td>
+                @if (canPay()) {
+                  <td class="text-end">@if (r.Status === 'READY') { <button type="button" class="btn btn-sm btn-admin-primary btn-touch" (click)="markPaid(r)" data-testid="mark-paid">Mark paid</button> }</td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="da-cards p-2">
+        @for (r of pg.data; track r.Uuid) {
+          <article class="da-item-card" [class.table-row-selected]="isSelected(r)">
+            <div class="d-flex align-items-start gap-2">
+              @if (canPay() && r.Status === 'READY') { <input class="form-check-input mt-1" style="width:1.4rem;height:1.4rem" type="checkbox" [checked]="isSelected(r)" (change)="toggle(r)" [attr.aria-label]="'Select payout for ' + r.MemberName"> }
+              <div class="me-auto min-w-0"><div class="fw-semibold text-truncate">{{ r.MemberName }}</div><div class="small text-muted">{{ r.Level }} · {{ r.BoardName }}</div></div>
+              <da-status-chip [status]="r.Status" />
+            </div>
+            <div class="fs-5 fw-bold mt-1">{{ r.NetAmount | naira }}</div>
+            <dl><dt>Gross</dt><dd>{{ r.GrossAmount | naira }}</dd><dt>Created</dt><dd>{{ r.CreatedAt | when }}</dd><dt>Reference</dt><dd class="da-mono">{{ r.PaymentReference || '—' }}</dd></dl>
+            @if (canPay() && r.Status === 'READY') { <button type="button" class="btn btn-admin-primary btn-touch w-100 mt-2" (click)="markPaid(r)">Mark paid</button> }
+          </article>
+        }
+      </div>
+      <div class="px-3 pb-3"><da-pager [meta]="pg.meta" (page)="goto($event)" /></div>
+    }
+  }
+</div>
+@if (selected().size > 0) {
+  <div class="da-sticky-bar" role="region" aria-label="Selected payouts" data-testid="bulk-bar">
+    <span class="me-auto fw-semibold" aria-live="polite">{{ selected().size }} selected</span>
+    <button type="button" class="btn btn-outline-secondary btn-touch" (click)="clearSelection()">Clear</button>
+    <button type="button" class="btn btn-admin-primary btn-touch" (click)="markSelectedPaid()" data-testid="bulk-mark-paid"><i class="mdi mdi-cash-check" aria-hidden="true"></i> Mark paid</button>
+  </div>
+}
+</div>

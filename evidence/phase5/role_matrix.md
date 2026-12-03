@@ -1,4 +1,4 @@
-# Role matrix — every admin route × every role (generated 2026-12-03 12:17 UTC, sandbox run)
+# Role matrix — every admin route × every role (generated 2026-12-03 12:54 UTC)
 
 ✔ = role holds the permission (any status but 401/403 is a pass: 200/201, or 404/422 for the dummy target); ✖ = refused (must be 403). Member tokens and no token → 401 on every route.
 

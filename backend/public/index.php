@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /**
  * Front controller — Digital Adashe API (/api/v1).
- *   Dev:     composer serve   (php -S localhost:8080 -t public)
+ *   Dev:     composer serve   (php -S localhost:8080 -t public bin/dev-router.php)
  *   Laragon: point a virtual host's document root at backend/public
  */
 

@@ -1,0 +1,85 @@
+<div class="da-page-header">
+  <h1>{{ queue ? 'KYC Queue' : 'Personal Identities' }}</h1>
+  @if (queue) { <span class="text-muted small">PENDING identities, oldest first</span> }
+</div>
+
+@if (!queue) {
+  <da-filter-panel [active]="activeFilters()">
+<form class="da-card da-card-body mb-3" (ngSubmit)="apply()" role="search" aria-label="Filter identities">
+    <div class="row g-2 align-items-end">
+      <div class="col-12 col-lg-4"><label class="form-label" for="f-search">Search</label>
+        <input id="f-search" class="form-control" name="search" [(ngModel)]="filters.search" placeholder="Name or phone" data-testid="filter-search"></div>
+      <div class="col-6 col-lg-2"><label class="form-label" for="f-kyc">KYC status</label>
+        <select id="f-kyc" class="form-select" name="kyc" [(ngModel)]="filters.kyc_status" data-testid="filter-kyc">
+          <option value="">Any</option><option>PENDING</option><option>VERIFIED</option><option>REJECTED</option></select></div>
+      <div class="col-6 col-lg-2"><label class="form-label" for="f-acc">Account</label>
+        <select id="f-acc" class="form-select" name="acc" [(ngModel)]="filters.account_status">
+          <option value="">Any</option><option>ACTIVE</option><option>SUSPENDED</option><option>CLOSED</option></select></div>
+      <div class="col-6 col-lg-2"><label class="form-label" for="f-from">Created from</label><input id="f-from" type="date" class="form-control" name="from" [(ngModel)]="filters.from"></div>
+      <div class="col-6 col-lg-2"><label class="form-label" for="f-to">to</label><input id="f-to" type="date" class="form-control" name="to" [(ngModel)]="filters.to"></div>
+      <div class="col-12 d-flex gap-2 justify-content-end">
+        <button type="button" class="btn btn-outline-secondary btn-touch" (click)="reset()">Reset</button>
+        <button type="submit" class="btn btn-admin-primary btn-touch" data-testid="filter-apply"><i class="mdi mdi-magnify" aria-hidden="true"></i> Apply</button>
+      </div>
+    </div>
+  </form>
+</da-filter-panel>
+}
+
+@if (res.refreshing()) { <div class="da-progress mb-2" role="progressbar" aria-label="Refreshing"></div> }
+@if (res.error(); as f) { <da-error-state [failure]="f" (retry)="res.load()" /> }
+
+<div class="da-card" [class.da-refreshing]="res.refreshing()">
+  @if (res.loading()) {
+    <da-skeleton [rows]="6" [cols]="5" />
+  } @else if (res.data(); as pg) {
+    @if (pg.data.length === 0) {
+      @if (queue) { <da-empty-state icon="mdi-check-all" title="No pending KYC items" message="Every identity has been reviewed." /> }
+      @else { <da-empty-state icon="mdi-account-search-outline" title="No identities match these filters"><button class="btn btn-outline-admin btn-touch" (click)="reset()">Clear filters</button></da-empty-state> }
+    } @else {
+      <div class="da-table-wrap table-responsive">
+        <table class="table da-table" data-testid="identities-table">
+          <thead><tr><th scope="col">Name</th><th scope="col">Phone</th><th scope="col">KYC</th><th scope="col">Account</th><th scope="col">Created</th><th scope="col" class="text-end">Wallet</th><th scope="col" class="text-end">Actions</th></tr></thead>
+          <tbody>
+            @for (p of pg.data; track p.Uuid) {
+              <tr [attr.data-testid]="'identity-row-' + p.Uuid">
+                <td><a [routerLink]="['/identities', p.Uuid]" class="fw-semibold">{{ p.FullName }}</a></td>
+                <td class="da-mono">{{ p.Phone }}</td>
+                <td><da-status-chip [status]="p.KycStatus" /></td>
+                <td><da-status-chip [status]="p.AccountStatus" /></td>
+                <td>{{ p.CreatedAt | when }}</td>
+                <td class="text-end">{{ p.WalletBalance | naira }}</td>
+                <td class="text-end text-nowrap">
+                  <a class="da-icon-btn" [routerLink]="['/identities', p.Uuid]" [attr.aria-label]="'View ' + p.FullName" title="View"><i class="mdi mdi-eye-outline" aria-hidden="true"></i></a>
+                  @if (canDecide() && p.KycStatus === 'PENDING') {
+                    <button type="button" class="da-icon-btn" (click)="approve(p)" [attr.aria-label]="'Approve KYC for ' + p.FullName" title="Approve KYC" data-testid="row-approve"><i class="mdi mdi-check-circle-outline" aria-hidden="true"></i></button>
+                    <button type="button" class="da-icon-btn da-icon-danger" (click)="reject(p)" [attr.aria-label]="'Reject KYC for ' + p.FullName" title="Reject KYC" data-testid="row-reject"><i class="mdi mdi-close-circle-outline" aria-hidden="true"></i></button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="da-cards p-2" data-testid="identities-cards">
+        @for (p of pg.data; track p.Uuid) {
+          <article class="da-item-card" [attr.data-testid]="'identity-card-' + p.Uuid">
+            <div class="d-flex align-items-start gap-2">
+              <div class="me-auto min-w-0"><div class="fw-semibold text-truncate">{{ p.FullName }}</div><div class="small text-muted da-mono">{{ p.Phone }}</div></div>
+              <da-status-chip [status]="p.KycStatus" />
+            </div>
+            <dl><dt>Account</dt><dd><da-status-chip [status]="p.AccountStatus" /></dd><dt>Created</dt><dd>{{ p.CreatedAt | when }}</dd><dt>Wallet</dt><dd>{{ p.WalletBalance | naira }}</dd></dl>
+            <div class="d-flex gap-2 mt-2">
+              <a class="btn btn-outline-admin btn-touch flex-fill" [routerLink]="['/identities', p.Uuid]">View</a>
+              @if (canDecide() && p.KycStatus === 'PENDING') {
+                <button type="button" class="btn btn-admin-primary btn-touch flex-fill" (click)="approve(p)" data-testid="card-approve">Approve</button>
+                <button type="button" class="btn btn-outline-danger btn-touch flex-fill" (click)="reject(p)" data-testid="card-reject">Reject</button>
+              }
+            </div>
+          </article>
+        }
+      </div>
+      <div class="px-3 pb-3"><da-pager [meta]="pg.meta" (page)="page($event)" /></div>
+    }
+  }
+</div>
