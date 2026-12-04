@@ -24,10 +24,13 @@ use PDOException;
  *     sp_AdvanceBoardLevel(bc, next)  -> level/board name + payout_ledger CALCULATED
  *                                        (fn_GetPayoutAmount; L2 only if HasReferred=1;
  *                                         L9 fee 5000) + audit LEVEL_ADVANCED
- *     sp_ProcessReinsertion(bc)       -> at L9: net 370000 to wallet, L9 row PAID,
- *                                        old BC REINSERTED, new L1 BC (cycle+1,
- *                                        HasReferred kept), reinsertion_log,
- *                                        REINSERTION_CREDIT payment + audit
+ *     CommissionService::onLevelAdvance -> L2 referral bonus: DIRECT, or (referrer not
+ *                                        eligible) COMMISSION_FALLBACK_POLICY: upline / surplus
+ *     ReinsertionService::process     -> at L9 (sp_ProcessReinsertion): net 370000 to wallet,
+ *                                        L9 row PAID, old BC REINSERTED, new L1 BC (cycle+1,
+ *                                        HasReferred kept), reinsertion_log, REINSERTION_CREDIT
+ *                                        payment + audit; then the new BC is placed by
+ *                                        PlacementService and its new uplines are re-evaluated
  * Both procedures lock the BC row and re-check state, so concurrent workers
  * cannot double-advance or double-reinsert; a lost race is detected and skipped.
  *
@@ -49,6 +52,8 @@ final class ProgressionService
         private readonly PDO $pdo,
         private readonly BoardContributionRepository $bcs,
         private readonly Notifier $notifier,
+        private readonly CommissionService $commissions,
+        private readonly ReinsertionService $reinsertions,
     ) {
     }
 
@@ -155,12 +160,14 @@ final class ProgressionService
                 throw $e;
             }
 
+            $commissions = $this->commissions->onLevelAdvance($bcId, $next);
             $payout = $this->payoutFor($bcId, $next);
             $advanced[] = [
                 'BcId' => $bcId, 'From' => 'L' . $level, 'To' => $next,
                 'PayoutLedgerId' => $payout === null ? null : (int) $payout['Id'],
                 'GrossAmount' => $payout === null ? '0.00' : $payout['GrossAmount'],
                 'NetAmount' => $payout === null ? '0.00' : $payout['NetAmount'],
+                'Commissions' => $commissions,
             ];
             $this->notifyGraduated($bc, $next, $payout);
 
@@ -189,6 +196,7 @@ final class ProgressionService
             $st = $this->pdo->prepare('CALL sp_AdvanceBoardLevel(?, ?)');
             $st->execute([$bcId, $next]);
             $st->closeCursor();
+            $this->commissions->onLevelAdvance($bcId, $next);
             $payout = $this->payoutFor($bcId, $next);
             if ($bc !== null) {
                 $this->notifyGraduated($bc, $next, $payout);
@@ -206,28 +214,29 @@ final class ProgressionService
         }
     }
 
-    /** REQ-RI-001..006 via sp_ProcessReinsertion. @return int|null new BC id (null if already reinserted) */
+    /**
+     * REQ-RI-001..006 / Domain Rules §7 via ReinsertionService (sp_ProcessReinsertion + PlacementService).
+     * The placed new BC is a partner of its new uplines, so they are re-evaluated like after any placement.
+     * @return int|null new BC id (null if already reinserted)
+     */
     public function reinsert(int $bcId): ?int
     {
-        try {
-            $st = $this->pdo->prepare('CALL sp_ProcessReinsertion(?, @adashe_new_bc)');
-            $st->execute([$bcId]);
-            $st->closeCursor();
-        } catch (PDOException $e) {
-            if (self::isSignal($e, 'already reinserted')) {
-                return null;                          // lost a race / replay: nothing to do
-            }
-            throw $e;
+        $r = $this->reinsertions->process($bcId);
+        if ($r === null) {
+            return null;                              // lost a race / replay: nothing to do
         }
-        $newId = (int) $this->pdo->query('SELECT @adashe_new_bc')->fetchColumn();
+        $newId = $r['NewBcId'];
         $this->notifyReinserted($bcId, $newId);
         $this->flushOutbox();
+        if ($r['Placement'] !== null && $r['Placement']->placementParentBcId !== null) {
+            $this->onPlaced($newId);
+        }
         return $newId;
     }
 
     /**
      * Recovery sweep: evaluate every ACTIVE BC that is due (eligible for its next level, or sitting at L9).
-     * @return array{evaluated:int,advanced:int,reinserted:int}
+     * @return array{evaluated:int,advanced:int,reinserted:int,commissions_resolved:int,reinsertions_placed:int}
      */
     public function sweep(): array
     {
@@ -239,7 +248,12 @@ final class ProgressionService
               ORDER BY TotalPartnersUnder ASC, Id ASC"
         )->fetchAll(PDO::FETCH_COLUMN);
 
-        $stats = ['evaluated' => 0, 'advanced' => 0, 'reinserted' => 0];
+        $stats = ['evaluated' => 0, 'advanced' => 0, 'reinserted' => 0,
+            'commissions_resolved' => $this->commissions->resolvePending(), 'reinsertions_placed' => 0];
+        foreach ($this->reinsertions->placePending() as $placedId) {      // a crash between reinsertion and placement
+            $stats['reinsertions_placed']++;
+            $this->onPlaced($placedId);
+        }
         foreach ($ids as $id) {
             $r = $this->evaluate((int) $id);
             $stats['evaluated']++;
@@ -311,7 +325,8 @@ final class ProgressionService
     /** @return array<string,mixed>|null */
     private function payoutFor(int $bcId, string $level): ?array
     {
-        $q = $this->pdo->prepare('SELECT Id, GrossAmount, NetAmount FROM payout_ledger WHERE BoardContributionId = ? AND Level = ? ORDER BY Id DESC LIMIT 1');
+        // The BC's own payout only (a REFERRAL_BONUS_FALLBACK row it received for another BC has SourceBcId set).
+        $q = $this->pdo->prepare('SELECT Id, GrossAmount, NetAmount FROM payout_ledger WHERE BoardContributionId = ? AND Level = ? AND SourceBcId IS NULL ORDER BY Id DESC LIMIT 1');
         $q->execute([$bcId, $level]);
         return $q->fetch() ?: null;
     }

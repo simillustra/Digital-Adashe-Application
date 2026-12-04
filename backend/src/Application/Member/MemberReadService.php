@@ -302,7 +302,7 @@ final class MemberReadService
         $st->execute([(int) $bc['Id']]);
         $rows = $st->fetchAll();
 
-        $bonus = $this->pdo->prepare('SELECT * FROM payout_ledger WHERE BoardContributionId = ? AND IsReferralBonus = 1 ORDER BY Id LIMIT 1');
+        $bonus = $this->pdo->prepare('SELECT * FROM payout_ledger WHERE BoardContributionId = ? AND IsReferralBonus = 1 AND SourceBcId IS NULL ORDER BY Id LIMIT 1');
         $bonus->execute([(int) $bc['Id']]);
         $b = $bonus->fetch();
 

@@ -36,10 +36,10 @@
 
 ## Phase 4 — extra evidence (Commissions)
 
-- [ ] L2 = 1250 only if HasReferred=1
-- [ ] Spillover parent without code use ≠ HasReferred
-- [ ] Commission fallback when referrer ineligible (no double pay)
-- [ ] L9 reinsertion net 370000 + new BC via PlacementService
+- [ ] L2 = 1250 only if HasReferred=1 — *Phase4CriticalTest T2, T3*
+- [ ] Spillover parent without code use ≠ HasReferred — *Phase4CriticalTest T6*
+- [ ] Commission fallback when referrer ineligible (no double pay) — *Phase4CriticalTest T7, T8*
+- [ ] L9 reinsertion net 370000 + new BC via PlacementService — *Phase4CriticalTest T4*
 
 ---
 

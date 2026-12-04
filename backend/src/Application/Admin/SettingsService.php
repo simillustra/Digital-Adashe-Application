@@ -70,6 +70,9 @@ final class SettingsService
                     : throw ApiException::validation(['SettingValue' => ['PAYMENT_INTENT_TTL_MINUTES must be a whole number of minutes between 5 and 1440.']]),
                 'WEEKLY_PAYOUT_DAY' => in_array(strtoupper($value), self::DAYS, true) ? strtoupper($value)
                     : throw ApiException::validation(['SettingValue' => ['WEEKLY_PAYOUT_DAY must be a day of the week (e.g. FRIDAY).']]),
+                // Phase 4 Domain Rules §6 commission fallback (the admin screen for it is Phase 5).
+                'COMMISSION_FALLBACK_POLICY' => in_array(strtoupper($value), \Adashe\Application\Board\CommissionService::POLICIES, true) ? strtoupper($value)
+                    : throw ApiException::validation(['SettingValue' => ['COMMISSION_FALLBACK_POLICY must be UPLINE or SURPLUS.']]),
                 default => $value,
             };
             $this->pdo->prepare('UPDATE system_setting SET SettingValue = ?, UpdatedBy = ? WHERE Id = ?')->execute([$value, $admin->adminUserId, $s['Id']]);

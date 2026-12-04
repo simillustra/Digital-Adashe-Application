@@ -205,7 +205,9 @@ final class PayInApiTest extends ApiTestCase
             $this->assertSame(1, (int) $this->scalar('SELECT COUNT(*) FROM audit_log WHERE Action = ? AND EntityId = ?', [$action, $bc['Id']]), $action);
         }
         // notifications: payment.received, then bc.created ("board.created" in the Payments PRD)
-        $this->assertSame(['We received your contribution payment', 'Your Board Contribution is active'], array_column($this->mails, 'subject'));
+        // (this member's mail only: uplines from earlier tests may graduate when this BC is placed under them)
+        $this->assertSame(['We received your contribution payment', 'Your Board Contribution is active'],
+            array_column(array_values(array_filter($this->mails, fn($mail) => $mail['to'] === $m['input']['Email'])), 'subject'));
         $this->assertSame(['payment.received', 'bc.created'], array_column(self::$pdo->query(
             "SELECT TemplateKey FROM notification WHERE PersonalIdentityId = {$m['id']} AND TemplateKey IN ('payment.received', 'bc.created') ORDER BY Id")->fetchAll(), 'TemplateKey'));
 

@@ -1,3 +1,15 @@
-Time: 00:10.069, Memory: 16.00 MB
+PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
 
-OK (152 tests, 3553 assertions)
+Runtime:       PHP 8.2.9
+Configuration: C:\laragon\www\digital-adashe.io\.claude\worktrees\dazzling-hellman-5d6e7b\backend\phpunit.xml
+
+...............................................................  63 / 270 ( 23%)
+............................................................... 126 / 270 ( 46%)
+............................................................... 189 / 270 ( 70%)
+............................................................... 252 / 270 ( 93%)
+..................                                              270 / 270 (100%)
+
+Time: 09:33.137, Memory: 28.00 MB
+
+OK, but there were issues!
+Tests: 270, Assertions: 8748, PHPUnit Deprecations: 1.

@@ -171,7 +171,8 @@ final class BoardContributionApiTest extends ApiTestCase
         $this->assertSame(1, (int) $this->scalar('SELECT COUNT(*) FROM contribution_payment WHERE PersonalIdentityId = ?', [$m['id']]));
         $this->assertSame('5000.00', $this->scalar('SELECT TotalContributed FROM personal_identity WHERE Id = ?', [$m['id']]));
         $this->assertSame(1, (int) $this->scalar("SELECT COUNT(*) FROM audit_log WHERE Action = 'BC_CREATED' AND ActorId = ?", [$m['id']]));
-        $this->assertCount(1, $this->mails);
+        // This member's mail only: the auto-assigned BC is a partner of uplines from earlier tests, who may graduate.
+        $this->assertCount(1, array_filter($this->mails, fn($mail) => $mail['to'] === $m['input']['Email']));
     }
 
     public function testSameKeyWithADifferentRequestIs409(): void

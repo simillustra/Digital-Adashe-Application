@@ -35,7 +35,11 @@ use Adashe\Application\Board\BoardProgressionJob;
 use Adashe\Application\Member\MemberBenefitService;
 use Adashe\Application\Member\MemberReadService;
 use Adashe\Application\Member\ProfileService;
+use Adashe\Application\Board\CommissionService;
+use Adashe\Application\Board\PlacementService;
 use Adashe\Application\Board\ProgressionService;
+use Adashe\Application\Board\ReferralService;
+use Adashe\Application\Board\ReinsertionService;
 use Adashe\Application\Payout\PayoutService;
 use Adashe\Http\Controller\AdminController;
 use Adashe\Http\Controller\AdminMembersController;
@@ -164,7 +168,10 @@ final class Application implements RequestHandlerInterface
         $notifier = new Notifier($notificationRepo, $this->queue, $service, $clock);
         $this->notifier = $notifier;
         $bcRepository = new BoardContributionRepository($pdo);
-        $progression = new ProgressionService($pdo, $bcRepository, $notifier);
+        $commissions = new CommissionService($pdo, $audit);
+        $reinsertions = new ReinsertionService($pdo, $bcRepository, new ReferralService($bcRepository),
+            new PlacementService($bcRepository, $audit), $clock);
+        $progression = new ProgressionService($pdo, $bcRepository, $notifier, $commissions, $reinsertions);
         $this->progression = $progression;
 
         // --- application

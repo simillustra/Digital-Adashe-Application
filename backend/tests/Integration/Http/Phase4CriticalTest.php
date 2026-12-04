@@ -169,18 +169,28 @@ final class Phase4CriticalTest extends ApiTestCase
         $t0 = microtime(true);
         $net = $this->network(512, $members);
         $placementSeconds = microtime(true) - $t0;
+        // Domain Rules §7: the reinserted BC is placed by PlacementService from the auto-assign entry node. Point the
+        // entry node at a fresh BC outside this network, so the reinsertion seat cannot change the 512-network figures.
+        $anchor = $this->bc($this->fixtureMembers(1)[0]);
+        $ids = array_column($net, 'bcId');
+        $this->assertSame([], array_values(array_intersect((new \Adashe\Infrastructure\Persistence\BoardContributionRepository(self::$pdo))->ancestorIds($anchor['bcId']), $ids)),
+            'The anchor BC must sit outside the 512 network.');
+        self::$pdo->prepare("UPDATE system_setting SET SettingValue = ? WHERE SettingKey = 'PLACEMENT_ENTRY_BC_UUID'")->execute([$anchor['bcUuid']]);
+        try {
         // NFR-PERF-002 measures the engine: exactly what the 511 queued BoardProgressionJobs do, in queue order.
         $t1 = microtime(true);
         foreach (array_slice($net, 1) as $joined) {
             $this->app->progression->onPlaced($joined['bcId']);
         }
         $seconds = microtime(true) - $t1;
+        } finally {
+            self::$pdo->exec("UPDATE system_setting SET SettingValue = 'AUTO' WHERE SettingKey = 'PLACEMENT_ENTRY_BC_UUID'");
+        }
         // Then the real queue: the 511 BoardProgressionJobs (now no-ops — the engine is idempotent) and every
         // notification job (bc.created, board.graduated, reinsertion.completed) are sent.
         $this->app->runDeferredJobs();
         $this->assertSame([], $this->errorLog, 'No server or job errors.' . $this->serverLog());
         $root = $net[0];
-        $ids = array_column($net, 'bcId');
 
         // old BC → REINSERTED (it passed through L9)
         $old = $this->row('SELECT * FROM board_contribution WHERE Id = ?', [$root['bcId']]);
@@ -215,6 +225,25 @@ final class Phase4CriticalTest extends ApiTestCase
         $this->assertSame('5000.00', $new['ContributionAmount']);
         $this->assertSame((int) $old['PersonalIdentityId'], (int) $new['PersonalIdentityId']);
         $this->assertNotSame($old['ReferralCode'], $new['ReferralCode']);
+        $this->assertMatchesRegularExpression('/^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{10}$/', $new['ReferralCode'], 'CSPRNG referral code (D8).');
+
+        // …and placed by PlacementService (Domain Rules §7), directly under the entry node
+        $plog = $this->row('SELECT * FROM placement_log WHERE BoardContributionId = ?', [$new['Id']]);
+        $this->assertSame('REINSERTION', $plog['Mode']);
+        $this->assertSame($anchor['bcId'], (int) $plog['SponsorBcId']);
+        // Directly under the entry node, or breadth-first below it when other BCs of the shared test database
+        // (ancestors of this network that also reached L9 during the run) were reinserted there first.
+        $repo = new \Adashe\Infrastructure\Persistence\BoardContributionRepository(self::$pdo);
+        $this->assertContains($anchor['bcId'], $repo->ancestorIds((int) $new['Id']));
+        $this->assertSame((int) $plog['PlacementParentBcId'], (int) $new['UplineBcId']);
+        $this->assertNull($plog['ReferredByBcId']);
+        $this->assertSame($anchor['bcId'], (int) $new['PlacementSponsorBcId']);
+        $this->assertNull($new['ReferredByBcId'], 'A reinsertion is not a referral.');
+        $reinsertedUnderAnchor = (int) $this->scalar("SELECT COUNT(*) FROM placement_log WHERE SponsorBcId = ? AND Mode = 'REINSERTION'", [$anchor['bcId']]);
+        $this->assertSame($reinsertedUnderAnchor, (int) $this->scalar('SELECT TotalPartnersUnder FROM board_contribution WHERE Id = ?', [$anchor['bcId']]),
+            'Every partner under the entry node is a reinsertion BC, each placed once.');
+        $this->assertSame(1, (int) $this->scalar("SELECT COUNT(*) FROM audit_log WHERE Action = 'PLACEMENT' AND EntityId = ?
+            AND JSON_UNQUOTE(JSON_EXTRACT(NewValues, '$.Mode')) = 'REINSERTION'", [$new['Id']]));
 
         $log = $this->row('SELECT * FROM reinsertion_log WHERE OldBcId = ?', [$root['bcId']]);
         $this->assertSame((int) $new['Id'], (int) $log['NewBcId']);
@@ -243,6 +272,8 @@ final class Phase4CriticalTest extends ApiTestCase
         $this->app->progression->sweep();
         $this->assertSame(1, (int) $this->scalar('SELECT COUNT(*) FROM board_contribution WHERE ReinsertedFromBcId = ?', [$root['bcId']]));
         $this->assertSame(1, (int) $this->scalar('SELECT COUNT(*) FROM reinsertion_log WHERE OldBcId = ?', [$root['bcId']]));
+        $this->assertSame(1, (int) $this->scalar('SELECT COUNT(*) FROM placement_log WHERE BoardContributionId = ?', [$new['Id']]));
+        $this->assertSame($reinsertedUnderAnchor, (int) $this->scalar('SELECT TotalPartnersUnder FROM board_contribution WHERE Id = ?', [$anchor['bcId']]));
 
         // ---- PRD acceptance economics (AI-Native §11.1 / Proposal §5.2) on exactly these 512 BCs
         $in = implode(',', array_map('intval', $ids));
@@ -271,6 +302,7 @@ final class Phase4CriticalTest extends ApiTestCase
             'New BC Level / Board / Cycle / HasReferred' => "{$new['CurrentLevel']} / {$new['BoardName']} / {$new['CycleNumber']} / {$new['HasReferred']}",
             'reinsertion_log Gross / Fee / Net' => "{$log['GrossPayout']} / {$log['FeeAmount']} / {$log['NetPayout']}",
             'New BC contribution_payment' => "{$pay['PaymentMethod']} {$pay['Amount']}",
+            'New BC placement (PlacementService)' => "placement_log Mode {$plog['Mode']}, sponsor = entry node, parent BC {$plog['PlacementParentBcId']}, ReferredByBcId NULL; reinsertion BCs under the entry node: $reinsertedUnderAnchor",
             'mark-paid on the L9 row' => '422 (settled by reinsertion; no double credit)',
             '512-network inflow / gross / net / surplus' => "$inflow / $gross / $netSum / $surplus",
             'Final level distribution' => json_encode($levels),
@@ -350,6 +382,200 @@ final class Phase4CriticalTest extends ApiTestCase
             'Wallet after replay attempts' => $walletFinal . ' (unchanged)',
             'Auth / RBAC' => 'no token 401, member token 401, CEO mark-paid 403, IDENTITY_OFFICER batch-run 403',
         ]);
+    }
+
+    // ---------------------------------------------------------------- T6
+
+    /** T6 — Domain Rules §6: a spillover parent whose code nobody used never gets HasReferred, so 0 at L2. */
+    public function testT6SpilloverParentGetsNoHasReferredAndNoL2Bonus(): void
+    {
+        $a = $this->bc($this->member());
+        $b = $this->bc($this->member(), $a['code']);              // A's LEFT
+        $this->bc($this->member(), $a['code']);                   // A's RIGHT → A is full
+        $d = $this->bc($this->member(), $a['code']);              // spills under B
+        $plog = $this->row('SELECT * FROM placement_log WHERE BoardContributionId = ?', [$d['bcId']]);
+        $this->assertSame($b['bcId'], (int) $plog['PlacementParentBcId']);
+        $this->assertSame($a['bcId'], (int) $plog['ReferredByBcId']);
+        $this->assertSame('1', (string) $plog['IsSpillover']);
+        $this->assertSame(1, (int) $this->scalar("SELECT COUNT(*) FROM audit_log WHERE Action = 'SPILLOVER' AND EntityId = ?", [$d['bcId']]));
+        // keep spilling A's code until B has 3 partners under it (4 incl. B) → B reaches L2
+        for ($i = 0; $i < 8 && (int) $this->scalar('SELECT TotalPartnersUnder FROM board_contribution WHERE Id = ?', [$b['bcId']]) < 3; $i++) {
+            $this->bc($this->member(), $a['code']);
+        }
+        $bRow = $this->row('SELECT * FROM board_contribution WHERE Id = ?', [$b['bcId']]);
+        $this->assertSame('0', (string) $bRow['HasReferred'], 'Spillover parent never gets HasReferred.');
+        $this->assertSame('L2', $bRow['CurrentLevel']);
+        $this->assertSame(0, (int) $this->scalar('SELECT COUNT(*) FROM payout_ledger WHERE BoardContributionId = ? OR SourceBcId = ?', [$b['bcId'], $b['bcId']]));
+        $this->assertSame(0, (int) $this->scalar('SELECT COUNT(*) FROM commission_posting WHERE SourceBcId = ?', [$b['bcId']]));
+        $this->assertSame('1', (string) $this->scalar('SELECT HasReferred FROM board_contribution WHERE Id = ?', [$a['bcId']]),
+            'Only the BC whose code was used gets HasReferred.');
+        $children = (int) $this->scalar('SELECT COUNT(*) FROM board_contribution WHERE UplineBcId = ?', [$b['bcId']]);
+        $this->assertLessThanOrEqual(2, $children);
+
+        Phase4Report::record('T6', 'Spillover parent without ReferralCode use → no HasReferred, 0 at L2', [
+            'D joined with A\'s code' => "ReferredByBcId = A, PlacementParentBcId = B (spillover), audit SPILLOVER",
+            'B HasReferred' => (string) $bRow['HasReferred'],
+            'B level' => $bRow['CurrentLevel'] . ' / ' . $bRow['BoardName'],
+            'payout_ledger + commission_posting rows for B' => '0 / 0',
+            'A HasReferred' => '1',
+        ]);
+    }
+
+    // ---------------------------------------------------------------- T7
+
+    /** T7 — the direct referrer is not eligible (member SUSPENDED): the L2 bonus goes to the next eligible upline, once. */
+    public function testT7IneligibleReferrerFallsBackToUplineOnce(): void
+    {
+        $this->setPolicy('UPLINE');
+        $u = $this->member();
+        $uBc = $this->bc($u);
+        $r = $this->member();
+        $rBc = $this->bc($r, $uBc['code']);                       // R referred by U
+        $this->bc($this->member(), $rBc['code']);
+        $this->bc($this->member(), $rBc['code']);                 // R: HasReferred = 1, 3 partners incl. itself
+        self::$pdo->prepare("UPDATE personal_identity SET AccountStatus = 'SUSPENDED' WHERE Id = ?")->execute([$r['piId']]);
+        $this->bc($this->member(), $rBc['code']);                 // R reaches L2 while its member is suspended
+
+        $rRow = $this->row('SELECT * FROM board_contribution WHERE Id = ?', [$rBc['bcId']]);
+        $this->assertSame('L2', $rRow['CurrentLevel']);
+        $this->assertSame('1', (string) $rRow['HasReferred']);
+        $this->assertSame('0', (string) $rRow['ReferralBonusPaid']);
+        $this->assertSame(0, (int) $this->scalar('SELECT COUNT(*) FROM payout_ledger WHERE BoardContributionId = ?', [$rBc['bcId']]),
+            'Nothing is paid to the ineligible referrer.');
+
+        $post = $this->row('SELECT * FROM commission_posting WHERE SourceBcId = ?', [$rBc['bcId']]);
+        $this->assertSame(['POSTED', 'UPLINE', 'ACCOUNT_SUSPENDED', 'UPLINE', '1250.00'],
+            [$post['Status'], $post['Outcome'], $post['IneligibleReason'], $post['PolicyApplied'], $post['Amount']]);
+        $this->assertSame($uBc['bcId'], (int) $post['BeneficiaryBcId']);
+        $fb = $this->row('SELECT * FROM payout_ledger WHERE Id = ?', [$post['PayoutLedgerId']]);
+        $this->assertSame([$uBc['bcId'], $u['piId'], $rBc['bcId'], 'L2', 'REFERRAL_BONUS_FALLBACK', '1250.00', '0.00', '1250.00', '1', 'CALCULATED'],
+            [(int) $fb['BoardContributionId'], (int) $fb['PersonalIdentityId'], (int) $fb['SourceBcId'], $fb['Level'], $fb['TxnType'],
+             $fb['GrossAmount'], $fb['ReinsertionFee'], $fb['NetAmount'], (string) $fb['IsReferralBonus'], $fb['Status']]);
+        $this->assertSame(1, (int) $this->scalar("SELECT COUNT(*) FROM audit_log WHERE Action = 'COMMISSION_FALLBACK' AND EntityId = ?", [$rBc['bcId']]));
+        // U's own L2 bonus is separate and untouched
+        $this->assertSame(1, (int) $this->scalar("SELECT COUNT(*) FROM payout_ledger WHERE BoardContributionId = ? AND TxnType = 'REFERRAL_BONUS'", [$uBc['bcId']]));
+
+        // fires once: replay the engine, the sweep and the service; the database refuses a duplicate
+        $this->replayCommission($rBc['bcId']);
+        $this->assertSame(1, (int) $this->scalar('SELECT COUNT(*) FROM commission_posting WHERE SourceBcId = ?', [$rBc['bcId']]));
+        $this->assertSame(1, (int) $this->scalar('SELECT COUNT(*) FROM payout_ledger WHERE SourceBcId = ?', [$rBc['bcId']]));
+        $this->assertSame(1, (int) $this->scalar("SELECT COUNT(*) FROM audit_log WHERE Action = 'COMMISSION_FALLBACK' AND EntityId = ?", [$rBc['bcId']]));
+        $this->assertDuplicateRefused("INSERT INTO payout_ledger (Uuid, BoardContributionId, PersonalIdentityId, Level, BoardName, GrossAmount, ReinsertionFee, NetAmount, IsReferralBonus, SourceBcId, Status)
+            VALUES (UUID(), ?, ?, 'L2', 'Bronze-2', 1250.00, 0.00, 1250.00, 1, ?, 'CALCULATED')", [$uBc['bcId'], $u['piId'], $rBc['bcId']], 'uq_pl_bc_level_source');
+        $this->assertDuplicateRefused("INSERT INTO commission_posting (Uuid, SourceBcId, Level, Amount, Status, IneligibleReason)
+            VALUES (UUID(), ?, 'L2', 1250.00, 'PENDING_FALLBACK', 'ACCOUNT_SUSPENDED')", [$rBc['bcId']], 'uq_cpost_source_level');
+
+        // the fallback row is paid like any payout: batch-run → mark-paid → U's wallet +1250.00 once
+        $t = $this->adminToken('TREASURER');
+        $this->assertSame(200, $this->call('POST', '/api/v1/admin/payouts/batch-run', null, self::bearer($t))['status']);
+        $before = (string) $this->scalar('SELECT WalletBalance FROM personal_identity WHERE Id = ?', [$u['piId']]);
+        $paid = $this->call('POST', "/api/v1/admin/payouts/{$fb['Uuid']}/mark-paid", ['PaymentReference' => 'BANK-REF-T7-001'], self::bearer($t));
+        $this->assertSame(200, $paid['status'], json_encode($paid['json']));
+        $after = (string) $this->scalar('SELECT WalletBalance FROM personal_identity WHERE Id = ?', [$u['piId']]);
+        $delta = (string) $this->scalar('SELECT CAST(? AS DECIMAL(15,2)) - CAST(? AS DECIMAL(15,2))', [$after, $before]);
+        $this->assertSame('1250.00', $delta);
+        $this->assertSame('0.00', (string) $this->scalar('SELECT WalletBalance FROM personal_identity WHERE Id = ?', [$r['piId']]));
+
+        Phase4Report::record('T7', 'Ineligible referrer → fallback to the next eligible upline, fires once', [
+            'R (direct referrer)' => "HasReferred 1, member SUSPENDED, reached {$rRow['CurrentLevel']}; payout rows for R: 0",
+            'commission_posting' => "{$post['Status']} / {$post['Outcome']} / {$post['IneligibleReason']} / {$post['Amount']}",
+            'Fallback payout_ledger row' => "BC U, SourceBcId R, {$fb['TxnType']}, {$fb['GrossAmount']} / {$fb['NetAmount']}",
+            'After replaying engine + sweep + service ×2' => '1 posting, 1 fallback row, 1 COMMISSION_FALLBACK audit',
+            'Duplicate insert' => 'refused by uq_pl_bc_level_source and uq_cpost_source_level',
+            'U wallet delta after mark-paid' => $delta,
+        ]);
+    }
+
+    // ---------------------------------------------------------------- T8
+
+    /** T8 — no eligible upline (UPLINE policy) or SURPLUS policy: the bonus goes to the surplus / risk fund, once. */
+    public function testT8IneligibleReferrerWithoutUplineOrSurplusPolicyGoesToRiskFundOnce(): void
+    {
+        $facts = [];
+        try {
+            // (a) UPLINE policy, but R joined without a code: no referral upline → surplus
+            $this->setPolicy('UPLINE');
+            [$ra, $posta, $rfa] = $this->suspendedReferrerAtL2(null);
+            $this->assertSame([true], [$posta['PolicyApplied'] === 'UPLINE']);
+            $facts['(a) UPLINE policy, no referral upline'] = "{$posta['Outcome']} / risk_fund_ledger {$rfa['Type']} {$rfa['Category']} {$rfa['Amount']}";
+
+            // (b) SURPLUS policy, even though an eligible upline exists
+            $this->setPolicy('SURPLUS');
+            $u = $this->bc($this->member());
+            [$rb, $postb, $rfb] = $this->suspendedReferrerAtL2($u['code']);
+            $this->assertSame('SURPLUS', $postb['PolicyApplied']);
+            $this->assertSame(0, (int) $this->scalar('SELECT COUNT(*) FROM payout_ledger WHERE SourceBcId = ?', [$rb['bcId']]));
+            $facts['(b) SURPLUS policy, eligible upline exists'] = "{$postb['Outcome']} / risk_fund_ledger {$rfb['Type']} {$rfb['Category']} {$rfb['Amount']}";
+
+            foreach ([[$ra, $posta], [$rb, $postb]] as [$r, $post]) {
+                $this->replayCommission($r['bcId']);
+                $this->assertSame(1, (int) $this->scalar('SELECT COUNT(*) FROM commission_posting WHERE SourceBcId = ?', [$r['bcId']]));
+                $this->assertSame(1, (int) $this->scalar("SELECT COUNT(*) FROM audit_log WHERE Action = 'COMMISSION_FALLBACK' AND EntityId = ?", [$r['bcId']]));
+                $this->assertSame(1, (int) $this->scalar("SELECT COUNT(*) FROM risk_fund_ledger WHERE Description LIKE ?", ['%' . $r['bcUuid'] . '%']));
+            }
+            $facts['After replaying engine + sweep + service ×2'] = '1 posting and 1 risk_fund_ledger row per referrer';
+            $facts['Setting validation'] = 'PATCH COMMISSION_FALLBACK_POLICY=BOGUS → 422';
+            $sa = $this->adminToken('SUPER_ADMIN');
+            $bad = $this->call('PATCH', '/api/v1/admin/settings/COMMISSION_FALLBACK_POLICY', ['SettingValue' => 'BOGUS'], self::bearer($sa));
+            $this->assertSame(422, $bad['status']);
+        } finally {
+            $this->setPolicy('UPLINE');
+        }
+        Phase4Report::record('T8', 'Ineligible referrer, no eligible upline or SURPLUS policy → surplus / risk fund, fires once', $facts);
+    }
+
+    /**
+     * R (joined with $uplineCode, or without a code) gets 3 referrals, its member is suspended before the 3rd,
+     * so R reaches L2 ineligible. Asserts the SURPLUS posting and its risk-fund row.
+     * @return array{0:array<string,mixed>,1:array<string,mixed>,2:array<string,mixed>}
+     */
+    private function suspendedReferrerAtL2(?string $uplineCode): array
+    {
+        $r = $this->member();
+        $rBc = $this->bc($r, $uplineCode);
+        $this->bc($this->member(), $rBc['code']);
+        $this->bc($this->member(), $rBc['code']);
+        self::$pdo->prepare("UPDATE personal_identity SET AccountStatus = 'SUSPENDED' WHERE Id = ?")->execute([$r['piId']]);
+        $balBefore = (string) ($this->scalar('SELECT BalanceAfter FROM risk_fund_ledger ORDER BY Id DESC LIMIT 1') ?? '0.00');
+        $this->bc($this->member(), $rBc['code']);
+
+        $this->assertSame('L2', $this->scalar('SELECT CurrentLevel FROM board_contribution WHERE Id = ?', [$rBc['bcId']]));
+        $post = $this->row('SELECT * FROM commission_posting WHERE SourceBcId = ?', [$rBc['bcId']]);
+        $this->assertSame(['POSTED', 'SURPLUS', 'ACCOUNT_SUSPENDED', '1250.00'], [$post['Status'], $post['Outcome'], $post['IneligibleReason'], $post['Amount']]);
+        $this->assertNull($post['BeneficiaryBcId']);
+        $this->assertNull($post['PayoutLedgerId']);
+        $this->assertSame(0, (int) $this->scalar('SELECT COUNT(*) FROM payout_ledger WHERE BoardContributionId = ? OR SourceBcId = ?', [$rBc['bcId'], $rBc['bcId']]));
+        $rf = $this->row('SELECT * FROM risk_fund_ledger WHERE Id = ?', [$post['RiskFundLedgerId']]);
+        $this->assertSame(['INFLOW', 'SURPLUS_ALLOCATION', '1250.00'], [$rf['Type'], $rf['Category'], $rf['Amount']]);
+        $this->assertSame((string) $this->scalar('SELECT CAST(? AS DECIMAL(15,2)) + 1250.00', [$balBefore]), $rf['BalanceAfter']);
+        $this->assertSame(1, (int) $this->scalar("SELECT COUNT(*) FROM audit_log WHERE Action = 'RISK_FUND_ALLOCATED' AND EntityId = ?", [$rf['Id']]));
+        return [$rBc, $post, $rf];
+    }
+
+    private function replayCommission(int $bcId): void
+    {
+        $commissions = new \Adashe\Application\Board\CommissionService(self::$pdo, new \Adashe\Infrastructure\Persistence\AuditLogger(self::$pdo));
+        $this->app->progression->evaluate($bcId);
+        $this->app->progression->sweep();
+        $commissions->onLevelAdvance($bcId, 'L2');
+        $commissions->onLevelAdvance($bcId, 'L2');
+        $this->assertSame(0, $commissions->resolvePending());
+    }
+
+    private function setPolicy(string $policy): void
+    {
+        self::$pdo->prepare("UPDATE system_setting SET SettingValue = ? WHERE SettingKey = 'COMMISSION_FALLBACK_POLICY'")->execute([$policy]);
+    }
+
+    /** @param list<mixed> $params */
+    private function assertDuplicateRefused(string $sql, array $params, string $key): void
+    {
+        try {
+            self::$pdo->prepare($sql)->execute($params);
+            $this->fail("Duplicate was not refused ($key).");
+        } catch (\PDOException $e) {
+            $this->assertStringContainsString($key, $e->getMessage());
+        }
     }
 
     // ================================================================ helpers

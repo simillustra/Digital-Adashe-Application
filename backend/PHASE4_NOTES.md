@@ -104,8 +104,7 @@ These PRD items are outside the Phase 4 deliverables, so they were not built:
 * **REQ-BP-003 / REQ-BP-004** — board splits and "follow the leader" (board instances, `board_matrix`,
   `MatrixId`, `PositionInMatrix`). Progression uses the BC's own subtree count instead.
 * **REQ-RI-005** — after reinsertion, the old BC's children becoming roots of their own boards.
-* Where the reinserted new BC is placed: it is created as a **new root**, like an organic BC (same open
-  question as Q13).
+* ~~Where the reinserted new BC is placed: a new root.~~ **Done 2026-12-04 (§10):** it is placed by PlacementService.
 * Weekly scheduling of batch-run (`WeeklyPayoutBatchJob`): the endpoint is manual; a cron can call it.
 * Withdrawal of wallet funds, surplus → risk fund (`sp_AllocateSurplusToRiskFund`).
 
@@ -157,3 +156,63 @@ Do **not** use these settings in production: they trade crash durability for spe
   `_test` database (e.g. `composer evidence:phase4` while `composer test` is still running) stops at once
   with "Another test run is already using …" instead of rebuilding the database under the first run.
 * When an API call in a test returns 500, the assertion message now includes the server-side exception.
+
+## 10. Domain Rules addendum v1.0 — commissions and reinsertion placement (2026-12-04)
+
+Prompt: `AI_PROMPTS/PHASE_04_Commissions_Reinsertion.md`; source: Domain Rules §6, §6.1, §7, §8.1. No amount changed.
+
+### 10.1 What was added
+
+| Deliverable | Where |
+|---|---|
+| `CommissionService.onLevelAdvance(bcId, level) → CommissionPosting[]` | `src/Application/Board/CommissionService.php`, `src/Domain/Board/CommissionPosting.php` |
+| `CommissionFallbackPolicy` (`system_setting COMMISSION_FALLBACK_POLICY`, seeded `UPLINE`) | migration `0036`; validated on `PATCH /admin/settings/{key}` (UPLINE / SURPLUS) |
+| Commission ledger | new table `commission_posting` (one row per commission, `uq_cpost_source_level`) + `payout_ledger.SourceBcId` / generated `TxnType` (`LEVEL_PAYOUT`, `REFERRAL_BONUS`, `REFERRAL_BONUS_FALLBACK`) |
+| Eligibility | SQL function `fn_ReferralCommissionIneligibility(bc)` — NULL = eligible |
+| `ReinsertionService.process(bcId)` | `src/Application/Board/ReinsertionService.php`: `sp_ProcessReinsertion`, then `PlacementService.place` (placement_log Mode `REINSERTION`) |
+| Recovery | `composer progression:sweep` also resolves `PENDING_FALLBACK` postings and places reinsertion BCs left unplaced |
+| Tests | `Phase4CriticalTest` T4 (reinsertion placement), T6, T7, T8 → `tests/REPORT.md` |
+
+### 10.2 The commission rule as implemented
+
+The only referral commission in the PRDs is the L2 bonus (`fn_GetPayoutAmount('L2')` = 1250.00), earned by the
+**advancing BC** when it has `HasReferred = 1` (somebody joined with its code). That BC is the "direct referrer".
+
+| Advancing BC at L2 | Result |
+|---|---|
+| `HasReferred = 0` (incl. a spillover-only parent) | nothing — 0, no fallback (T2, T6) |
+| `HasReferred = 1`, eligible | `REFERRAL_BONUS` payout row for the BC + posting `DIRECT` (T3) |
+| `HasReferred = 1`, **not eligible** | no payout for the BC; posting `PENDING_FALLBACK` written in the same transaction as the advance; `CommissionService` then applies the policy (T7, T8) |
+
+* **Eligible** = BC `ACTIVE`, `HasReferred = 1`, member `AccountStatus = ACTIVE` (a SUSPENDED or CLOSED member is not paid).
+* **UPLINE** (default; Domain Rules §6 order "(1) upline, or (2) surplus"): walk the *referral* line —
+  `ReferredByBcId`, then that BC's `ReferredByBcId`, … ("commissions use ReferredBy", §6) — and pay the first BC that
+  is eligible and belongs to a **different member**: `payout_ledger` row on that BC, `TxnType REFERRAL_BONUS_FALLBACK`,
+  `SourceBcId` = the BC that earned it, `CALCULATED`, then the normal batch-run / mark-paid path. None → surplus.
+* **SURPLUS**: `risk_fund_ledger` INFLOW `SURPLUS_ALLOCATION` 1250.00 (running balance as `sp_AllocateSurplusToRiskFund`).
+* **Once only**: the posting row is locked and moved to `POSTED` together with its payout / risk-fund row;
+  `uq_cpost_source_level`, `uq_cpost_payout`, `uq_cpost_risk_fund` and `uq_pl_bc_level_source` (replaces 0033's
+  `uq_pl_bc_level`; a BC's own payouts are still one per level) refuse a duplicate in the database (T7 asserts both).
+* Audit: `LEVEL_ADVANCED` now carries `Commission` (`DIRECT` / `PENDING_FALLBACK`) and `IneligibleReason`;
+  `COMMISSION_FALLBACK` for each fallback, `RISK_FUND_ALLOCATED` for a surplus row.
+
+### 10.3 Reinsertion placement (§7)
+
+`sp_ProcessReinsertion` is unchanged (gross 375000 − fee 5000 = net 370000 once, old BC `REINSERTED`, new BC L1 /
+Bronze-3, `CycleNumber + 1`, `HasReferred` preserved). Then, under the placement lock, the new BC gets a CSPRNG
+referral code (the procedure's UUID-based code is never shown) and is placed by `PlacementService` from the same
+entry node as an auto-assignment (`PLACEMENT_ENTRY_BC_UUID`, else ACTIVE roots oldest first; BFS, max 2 directs,
+same-person rule). It is not a referral (`ReferredByBcId` NULL). Its new uplines are then re-evaluated, like after any
+placement. The `reinsertion.completed` email is sent after placement.
+
+"Prefer same line / matrix policy" (§7): matrices (`MatrixId`) are not modelled yet, so "the matrix policy" is the
+configured entry node. A reinsertion BC created before this change that already has its own children stays a root.
+
+### 10.4 Decisions to confirm (D-C1 … D-C4)
+
+| # | Decision taken | Alternative |
+|---|---|---|
+| D-C1 | "Ineligible" = member account not ACTIVE (or BC not ACTIVE) | add KYC status or other policy flags |
+| D-C2 | Fallback walks the **referral** line (`ReferredByBcId`) | walk the placement tree (`PlacementParentBcId`) |
+| D-C3 | An upline that already had its own L2 bonus can still receive a fallback bonus | treat it as "commission already satisfied" and skip it |
+| D-C4 | Unknown policy value → SURPLUS (no person is paid by a misconfiguration) | refuse to resolve until fixed |

@@ -350,6 +350,12 @@ Sources: `docs/Digital_Adashe_Payments_Vouchers_PRD.docx` v1.0 (§2–§3, §5, 
 - [ ] Notifications queued: `board.graduated`, `payout.credited`, `reinsertion.completed` — *T1–T4 assert the emails; `TemplateContractTest`*
 - [ ] Admin: `POST /admin/payouts/batch-run`, `POST /admin/payouts/{id}/mark-paid` (at least Super Admin) — *T5 + `testRoleMatrix` (SUPER_ADMIN, TREASURER; CEO batch-run only)*
 
+- [ ] **Domain Rules addendum (2026-12-04, PHASE4_NOTES §10):** — *migration 0036*
+  - [ ] `HasReferred` only when a join used that BC's code; spillover parent gets nothing at L2 — *T6*
+  - [ ] `CommissionService.onLevelAdvance`: ineligible referrer → `COMMISSION_FALLBACK_POLICY` (UPLINE → next eligible referral upline, else surplus; SURPLUS → risk fund), once only — *T7, T8*
+  - [ ] Every commission recorded: `commission_posting` + `payout_ledger.TxnType` (`REFERRAL_BONUS` / `REFERRAL_BONUS_FALLBACK`) or `risk_fund_ledger`; audit `COMMISSION_FALLBACK`
+  - [ ] Reinserted BC placed via `PlacementService` (placement_log Mode `REINSERTION`) — *T4*
+
 ### Critical tests (all must pass)
 
 - [ ] T1: Advance pays L3 = 7500 — *sandbox ✅ `7500.00 / 0.00 / 7500.00`, wallet +7500.00*
@@ -357,6 +363,9 @@ Sources: `docs/Digital_Adashe_Payments_Vouchers_PRD.docx` v1.0 (§2–§3, §5, 
 - [ ] T3: L2 + `HasReferred=1` → 1250 — *sandbox ✅ `1250.00`, IsReferralBonus 1*
 - [ ] T4: L9 reinsertion → wallet +370000, new BC exists, old `REINSERTED` — *sandbox ✅ `375000.00 − 5000.00 = 370000.00`, one wallet credit*
 - [ ] T5: `mark-paid` rejects non-`READY` / handles replay safely — *sandbox ✅ 422 / 200 replay / 409, one credit*
+- [ ] T6: spillover parent without ReferralCode use → no `HasReferred`, 0 at L2
+- [ ] T7: ineligible referrer → fallback to next eligible upline, fires once (DB refuses a duplicate)
+- [ ] T8: ineligible referrer with no eligible upline / SURPLUS policy → risk fund, fires once
 
 ### Evidence
 
@@ -379,6 +388,8 @@ Sources: `docs/Digital_Adashe_Payments_Vouchers_PRD.docx` v1.0 (§2–§3, §5, 
 - **Local run 1 (2026-12-03):** T4 and T5 got HTTP 500 and the suite took 31 min; the cause was not visible because the test hid the server error. Fixed so it can't repeat silently: see PHASE4_NOTES §9. Do not run `composer test` and `composer evidence:phase4` at the same time — the second now refuses to start.
 - **Local run 3 (2026-12-03 10:56 UTC):** `composer evidence:phase4` — **5/5 green**, PHP 8.2.9, PHPUnit 11.5.58, progression of the 512 network 4.9 s, commit latency 0.8 ms (`evidence/phase4/REPORT.md`, `phpunit_phase4.txt`).
 - **Local run 2 (2026-12-03):** every T4 amount passed; only the < 60 s timing failed (276 s). Engine reduced to 384 commits for the 512 network. If it still fails, the message shows your MySQL's ms per commit — see PHASE4_NOTES §8 for dev-only Laragon settings.
+- **Local run 4 (2026-12-04 22:05 UTC, Domain Rules addendum):** full suite `OK (270 tests, 8748 assertions)`, PHP 8.2.9, MySQL 8.0.30; `tests/REPORT.md` **8/8 green** (T1–T8); 512-network progression 17.0 s (`evidence/phase4/REPORT.md`, `full_suite.txt`).
+- **Commissions + reinsertion placement (2026-12-04, Domain Rules addendum):** CommissionService, `COMMISSION_FALLBACK_POLICY`, ReinsertionService (PHASE4_NOTES §10). Decisions to confirm: D-C1…D-C4 (what "ineligible" means, fallback walks the referral line, uplines already paid their own L2 still qualify, unknown policy → surplus).
 - **Dev DB:** after migrating, run `composer progression:sweep` once — BCs left from Phase 3 testing that are already eligible will advance.
 
 ---

@@ -58,6 +58,22 @@ final class ReferralService
         return SponsorDecision::root();
     }
 
+    /**
+     * Where the new BC of an L9 reinsertion goes (Domain Rules §7 "place new BC via same placement engine").
+     * Same entry candidates and search as auto-assignment (configured entry node, then ACTIVE roots oldest
+     * first); the new BC itself is never its own entry. No eligible slot anywhere -> ROOT.
+     */
+    public function resolveForReinsertion(int $newBcId, int $personalIdentityId): SponsorDecision
+    {
+        $policy = new PlacementPolicy($this->bcs);
+        foreach ($this->bcs->autoAssignEntryCandidates() as $entryId) {
+            if ($entryId !== $newBcId && $policy->findSlot($entryId, $personalIdentityId) !== null) {
+                return SponsorDecision::reinsertion($entryId);
+            }
+        }
+        return SponsorDecision::root();
+    }
+
     private static function invalid(string $reason): ApiException
     {
         return new ApiException(400, 'VALIDATION_ERROR', 'Invalid referral code. ' . $reason
