@@ -1,0 +1,53 @@
+# bin/check-production-config.php against the development .env.example (must FAIL)
+FAIL  APP_ENV                            must be "production" (anything else enables dev behaviour such as Swagger UI)
+FAIL  APP_DEBUG                          must be false
+FAIL  APP_URL                            must be the public https:// origin of the API (also enables HSTS)
+FAIL  JWT_SECRET                         ≥ 32 random bytes, not a placeholder / dev / test value
+PASS  JWT_ACCESS_TTL                     
+PASS  JWT_REFRESH_TTL                    
+PASS  JWT_AUDIENCE / JWT_ADMIN_AUDIENCE  
+PASS  DOCS_ENABLED                       
+PASS  DB_USERNAME                        
+FAIL  DB_PASSWORD                        must be set
+WARN  DB_TEST_*                          test database settings do not belong on a production server
+FAIL  PASSWORD_RESET_URL                 https:// member web reset page (the token travels in the link)
+PASS  PASSWORD_RESET_TTL_MINUTES         
+FAIL  MAIL_FROM                          a real sender address on the cooperative's domain (SPF/DKIM aligned)
+PASS  NOTIFY_EMAIL_ENABLED               
+PASS  QUEUE_DRIVER                       
+PASS  RATE_LIMIT_AUTH_PER_MINUTE         
+PASS  RATE_LIMIT_API_PER_MINUTE          
+PASS  ARGON2_*                           
+PASS  TRUSTED_PROXIES                    
+WARN  TRUSTED_PROXIES                    empty: correct only if PHP receives client connections directly; behind a proxy all clients would share one rate-limit bucket
+WARN  SECURITY_ALERT_EMAILS              no one is emailed about CRITICAL security incidents
+
+7 FAIL, 3 WARN, 12 PASS
+exit code: 1
+
+# against a complete production-style environment (sample values generated for the run, no real secrets)
+PASS  APP_ENV                            
+PASS  APP_DEBUG                          
+PASS  APP_URL                            
+PASS  JWT_SECRET                         
+PASS  JWT_ACCESS_TTL                     
+PASS  JWT_REFRESH_TTL                    
+PASS  JWT_AUDIENCE / JWT_ADMIN_AUDIENCE  
+PASS  DOCS_ENABLED                       
+PASS  DB_USERNAME                        
+PASS  DB_PASSWORD                        
+PASS  DB_TEST_*                          
+PASS  PASSWORD_RESET_URL                 
+PASS  PASSWORD_RESET_TTL_MINUTES         
+PASS  MAIL_FROM                          
+PASS  NOTIFY_EMAIL_ENABLED               
+PASS  QUEUE_DRIVER                       
+PASS  RATE_LIMIT_AUTH_PER_MINUTE         
+PASS  RATE_LIMIT_API_PER_MINUTE          
+PASS  ARGON2_*                           
+PASS  TRUSTED_PROXIES                    
+PASS  TRUSTED_PROXIES                    
+PASS  SECURITY_ALERT_EMAILS              
+
+0 FAIL, 0 WARN, 22 PASS
+exit code: 0

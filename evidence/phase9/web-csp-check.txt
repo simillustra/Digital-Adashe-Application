@@ -1,0 +1,6 @@
+# Web app CSP check — production builds served with the RUNBOOK §3.2 policy, headless Chromium (2026-12-03T21:59:07Z)
+Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+
+member-web /       : 0 CSP violations, styles + self-hosted Inter font applied
+member-web /login  : 0 CSP violations
+admin-web  /login  : 0 CSP violations

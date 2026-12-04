@@ -1,0 +1,73 @@
+{
+    "POST /api/v1/auth/register": {
+        "attempts 1–10": "422",
+        "attempt 11": 429,
+        "Retry-After": 28,
+        "other IP": "allowed",
+        "after 61 s": "allowed",
+        "result": "PASS"
+    },
+    "POST /api/v1/auth/login": {
+        "attempts 1–10": "401",
+        "attempt 11": 429,
+        "Retry-After": 28,
+        "other IP": "allowed",
+        "after 61 s": "allowed",
+        "result": "PASS"
+    },
+    "POST /api/v1/auth/refresh": {
+        "attempts 1–10": "401",
+        "attempt 11": 429,
+        "Retry-After": 28,
+        "other IP": "allowed",
+        "after 61 s": "allowed",
+        "result": "PASS"
+    },
+    "POST /api/v1/auth/password/forgot": {
+        "attempts 1–10": "200",
+        "attempt 11": 429,
+        "Retry-After": 28,
+        "other IP": "allowed",
+        "after 61 s": "allowed",
+        "result": "PASS"
+    },
+    "POST /api/v1/auth/password/reset": {
+        "attempts 1–10": "422",
+        "attempt 11": 429,
+        "Retry-After": 28,
+        "other IP": "allowed",
+        "after 61 s": "allowed",
+        "result": "PASS"
+    },
+    "POST /api/v1/admin/auth/login": {
+        "attempts 1–10": "401",
+        "attempt 11": 429,
+        "Retry-After": 28,
+        "other IP": "allowed",
+        "after 61 s": "allowed",
+        "result": "PASS"
+    },
+    "POST /api/v1/admin/auth/refresh": {
+        "attempts 1–10": "401",
+        "attempt 11": 429,
+        "Retry-After": 27,
+        "other IP": "allowed",
+        "after 61 s": "allowed",
+        "result": "PASS"
+    },
+    "Credential-stuffing across IPs": {
+        "member login per phone": 429,
+        "staff login per email": 429,
+        "result": "PASS"
+    },
+    "POST /api/v1/me/password": {
+        "per member across IPs": "10 then 429",
+        "result": "PASS"
+    },
+    "Client IP behind proxies (TRUSTED_PROXIES)": {
+        "default": "X-Forwarded-For ignored (REMOTE_ADDR)",
+        "trusted proxy": "right-most untrusted hop = client; spoofed left-most entries ignored",
+        "audit_log.IpAddress": "real client",
+        "result": "PASS"
+    }
+}

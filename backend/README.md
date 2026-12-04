@@ -163,6 +163,28 @@ php bin/db.php migrate        # 0032: auth_session.RevokedReason += PASSWORD_CHA
 composer test                 # includes tests/Integration/Http/MemberApiTest.php
 ```
 
+## Hardening, E2E and security (Phase 9)
+
+No new operations; hardening only. Details: [`PHASE9_NOTES.md`](PHASE9_NOTES.md). Operations: [`RUNBOOK.md`](RUNBOOK.md)
+(migrate, deploy, rotate the JWT secret, mail). Reports: [`../E2E_REPORT.md`](../E2E_REPORT.md),
+[`../SECURITY_REPORT.md`](../SECURITY_REPORT.md).
+
+```bash
+php bin/db.php migrate             # 0033: money uniqueness guards (pre-check in the file header / RUNBOOK §2)
+composer test:phase9               # E2E journeys, IDOR, auth rate limits, role matrix, audit coverage, production config, schema review
+PHASE9_EVIDENCE_DIR=../evidence/phase9 vendor/bin/phpunit --log-junit ../evidence/phase9/phpunit-junit.xml   # + JSON evidence
+composer check:production          # php bin/check-production-config.php — before every deploy; exit 1 on any FAIL
+composer report:phase9             # rebuild ../E2E_REPORT.md from ../evidence/phase9
+
+# black-box journey over HTTP (writes data: throwaway / rehearsal database only)
+E2E_BASE_URL=http://localhost:8080 E2E_SUPER_EMAIL=… E2E_SUPER_PASSWORD=… E2E_ALLOW_WRITES=1 composer e2e:journey -- --json=../evidence/phase9/e2e-blackbox.json
+
+php bin/revoke-sessions.php --scope=all --reason="…" --yes   # sign everyone out (RUNBOOK §4)
+```
+
+New settings: `TRUSTED_PROXIES` (reverse proxy addresses — see `.env.example`). `/api/docs` is now **never** served
+unless `APP_ENV` is `local`/`testing`, whatever `DOCS_ENABLED` says.
+
 ## Evidence scripts
 
 ```bash
@@ -236,4 +258,4 @@ new optional fields; never rename, remove or retype). See [`PHASE5_NOTES.md`](PH
 
 **Swagger UI (development only):** `composer serve`, then open <http://localhost:8080/api/docs>
 (on a Laragon virtual host: `http://<your-host>/api/docs`). Raw contract: `/api/docs/openapi.yaml`.
-Enabled when `APP_ENV` is `local` or `testing`; `DOCS_ENABLED=true|false` overrides. In production it answers 404.
+Enabled when `APP_ENV` is `local` or `testing` (`DOCS_ENABLED=false` turns it off there). Any other `APP_ENV` answers 404, even with `DOCS_ENABLED=true` (Phase 9).

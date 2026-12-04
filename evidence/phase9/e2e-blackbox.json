@@ -1,0 +1,244 @@
+{
+    "harness": "bin/e2e-journey.php (black-box HTTP)",
+    "base_url": "http://127.0.0.1:8080",
+    "ran_at": "2026-12-03T22:01:54Z",
+    "http_requests": 48,
+    "seconds": 4.2,
+    "passed": 45,
+    "total": 45,
+    "result": "PASS",
+    "facts": {
+        "API version": "1.1.0",
+        "Member wallet before → after": "0.00 → 370000.00 (+370000.00)",
+        "L9 gross / fee / net": "375000.00 / 5000.00 / 370000.00",
+        "New BC": "ACTIVE L1, cycle 2",
+        "Wallet after L3 paid": "377500.00"
+    },
+    "checks": [
+        {
+            "check": "API healthy",
+            "result": "PASS",
+            "detail": "HTTP 200, version 1.1.0"
+        },
+        {
+            "check": "Super Admin login",
+            "result": "PASS",
+            "detail": "HTTP 200"
+        },
+        {
+            "check": "invite IDENTITY_OFFICER",
+            "result": "PASS",
+            "detail": "HTTP 201"
+        },
+        {
+            "check": "IDENTITY_OFFICER blocked until the temporary password is changed",
+            "result": "PASS",
+            "detail": ""
+        },
+        {
+            "check": "IDENTITY_OFFICER changes password",
+            "result": "PASS",
+            "detail": "HTTP 200"
+        },
+        {
+            "check": "IDENTITY_OFFICER logs in",
+            "result": "PASS",
+            "detail": ""
+        },
+        {
+            "check": "invite NETWORK_ADMIN",
+            "result": "PASS",
+            "detail": "HTTP 201"
+        },
+        {
+            "check": "NETWORK_ADMIN blocked until the temporary password is changed",
+            "result": "PASS",
+            "detail": ""
+        },
+        {
+            "check": "NETWORK_ADMIN changes password",
+            "result": "PASS",
+            "detail": "HTTP 200"
+        },
+        {
+            "check": "NETWORK_ADMIN logs in",
+            "result": "PASS",
+            "detail": ""
+        },
+        {
+            "check": "invite TREASURER",
+            "result": "PASS",
+            "detail": "HTTP 201"
+        },
+        {
+            "check": "TREASURER blocked until the temporary password is changed",
+            "result": "PASS",
+            "detail": ""
+        },
+        {
+            "check": "TREASURER changes password",
+            "result": "PASS",
+            "detail": "HTTP 200"
+        },
+        {
+            "check": "TREASURER logs in",
+            "result": "PASS",
+            "detail": ""
+        },
+        {
+            "check": "member registers",
+            "result": "PASS",
+            "detail": "HTTP 201"
+        },
+        {
+            "check": "new member is KYC PENDING",
+            "result": "PASS",
+            "detail": ""
+        },
+        {
+            "check": "BC refused before KYC",
+            "result": "PASS",
+            "detail": "HTTP 403"
+        },
+        {
+            "check": "wallet starts at 0.00",
+            "result": "PASS",
+            "detail": "0.00"
+        },
+        {
+            "check": "NETWORK_ADMIN cannot approve KYC",
+            "result": "PASS",
+            "detail": ""
+        },
+        {
+            "check": "IDENTITY_OFFICER approves KYC",
+            "result": "PASS",
+            "detail": "HTTP 200"
+        },
+        {
+            "check": "member creates a Board Contribution",
+            "result": "PASS",
+            "detail": "HTTP 201"
+        },
+        {
+            "check": "new BC at L1 / ACTIVE",
+            "result": "PASS",
+            "detail": ""
+        },
+        {
+            "check": "idempotent replay returns the same BC",
+            "result": "PASS",
+            "detail": ""
+        },
+        {
+            "check": "contribution recorded: 5000.00",
+            "result": "PASS",
+            "detail": "5000.00"
+        },
+        {
+            "check": "TREASURER cannot force-advance",
+            "result": "PASS",
+            "detail": ""
+        },
+        {
+            "check": "NETWORK_ADMIN advances to L2",
+            "result": "PASS",
+            "detail": "HTTP 200"
+        },
+        {
+            "check": "NETWORK_ADMIN advances to L3",
+            "result": "PASS",
+            "detail": "HTTP 200"
+        },
+        {
+            "check": "NETWORK_ADMIN advances to L4",
+            "result": "PASS",
+            "detail": "HTTP 200"
+        },
+        {
+            "check": "NETWORK_ADMIN advances to L5",
+            "result": "PASS",
+            "detail": "HTTP 200"
+        },
+        {
+            "check": "NETWORK_ADMIN advances to L6",
+            "result": "PASS",
+            "detail": "HTTP 200"
+        },
+        {
+            "check": "NETWORK_ADMIN advances to L7",
+            "result": "PASS",
+            "detail": "HTTP 200"
+        },
+        {
+            "check": "NETWORK_ADMIN advances to L8",
+            "result": "PASS",
+            "detail": "HTTP 200"
+        },
+        {
+            "check": "NETWORK_ADMIN advances to L9",
+            "result": "PASS",
+            "detail": "HTTP 200"
+        },
+        {
+            "check": "wallet +370000.00 after reinsertion",
+            "result": "PASS",
+            "detail": "0.00 → 370000.00"
+        },
+        {
+            "check": "exactly one PAYOUT_CREDIT of 370000.00",
+            "result": "PASS",
+            "detail": "1 row(s)"
+        },
+        {
+            "check": "L9: gross 375000.00 − fee 5000.00 = net 370000.00, PAID",
+            "result": "PASS",
+            "detail": ""
+        },
+        {
+            "check": "no L2 bonus (HasReferred = 0)",
+            "result": "PASS",
+            "detail": ""
+        },
+        {
+            "check": "L3–L8 payouts exactly as the PRD",
+            "result": "PASS",
+            "detail": "{\"L3\":\"7500.00\",\"L4\":\"5000.00\",\"L5\":\"15000.00\",\"L6\":\"12500.00\",\"L7\":\"62500.00\",\"L8\":\"62500.00\"}"
+        },
+        {
+            "check": "old BC REINSERTED at L9",
+            "result": "PASS",
+            "detail": ""
+        },
+        {
+            "check": "new BC: ACTIVE, L1, cycle 2",
+            "result": "PASS",
+            "detail": ""
+        },
+        {
+            "check": "status: COMPLETED_AND_REINSERTED → new BC",
+            "result": "PASS",
+            "detail": ""
+        },
+        {
+            "check": "L9 cannot be marked paid again",
+            "result": "PASS",
+            "detail": "HTTP 422"
+        },
+        {
+            "check": "TREASURER pays L3",
+            "result": "PASS",
+            "detail": "HTTP 200"
+        },
+        {
+            "check": "wallet 377500.00 (370000 + 7500)",
+            "result": "PASS",
+            "detail": "377500.00"
+        },
+        {
+            "check": "audit trail present (KYC, BC, force-advance ×8, reinsertion, mark-paid)",
+            "result": "PASS",
+            "detail": "{\"kyc_verified\":69,\"bc_created\":69,\"force_advanced\":112,\"reinsertion_completed\":14,\"payout_marked_paid\":14}"
+        }
+    ]
+}

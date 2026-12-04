@@ -1,0 +1,43 @@
+{
+    "Foreign keys indexed": {
+        "foreign keys": 42,
+        "without a leading index": 0,
+        "result": "PASS"
+    },
+    "Money types and naming": {
+        "FLOAT/DOUBLE columns": 0,
+        "money columns, all DECIMAL(15,2)": 15,
+        "tables snake_case": 32,
+        "columns PascalCase": 272,
+        "result": "PASS"
+    },
+    "Migrations": {
+        "files": 33,
+        "applied": 33,
+        "latest": "0033_money_uniqueness_guards.sql",
+        "result": "PASS"
+    },
+    "Hot queries (EXPLAIN)": {
+        "member BC list": "idx_bc_pi (ref)",
+        "member payouts": "idx_pl_pi (ref)",
+        "member wallet transactions": "idx_wt_pi (ref)",
+        "member unread notifications": "idx_nt_pi_read (ref)",
+        "BC by referral code": "unique key (const lookup)",
+        "BC by UUID": "unique key (const lookup)",
+        "payout batch-run": "idx_pl_status (ref)",
+        "admin KYC queue": "idx_pi_kyc (ref)",
+        "audit log by entity": "idx_audit_entity (ref)",
+        "audit log by action + date": "idx_audit_action (ref)",
+        "refresh token lookup": "unique key (const lookup)",
+        "login by phone": "unique key (const lookup)",
+        "downline / tree walk": "idx_bc_upline (ref)",
+        "reinsertion by old BC": "unique key (const lookup)",
+        "result": "PASS"
+    },
+    "Money guards (migration 0033)": {
+        "duplicate payout (BC, level)": "refused: uq_pl_bc_level",
+        "second credit of a payout": "refused: uq_wt_payout",
+        "wallet": "1250.00 (credited once)",
+        "result": "PASS"
+    }
+}

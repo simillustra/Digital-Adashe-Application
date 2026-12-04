@@ -1,0 +1,36 @@
+{
+    "/api/docs in production": {
+        "production, unset": "404 on /api/docs, /api/docs/openapi.yaml, /api/docs/swagger-init.js",
+        "production, DOCS_ENABLED=true": "404 on /api/docs, /api/docs/openapi.yaml, /api/docs/swagger-init.js",
+        "production, DOCS_ENABLED=false": "404 on /api/docs, /api/docs/openapi.yaml, /api/docs/swagger-init.js",
+        "APP_ENV=staging / prod / empty": "404",
+        "local": "200 (404 with DOCS_ENABLED=false)",
+        "result": "PASS"
+    },
+    "Production response hygiene": {
+        "HSTS (https APP_URL)": "max-age=31536000; includeSubDomains",
+        "CSP": "default-src 'none'; frame-ancestors 'none'",
+        "X-Powered-By": "absent",
+        "500 body": "generic INTERNAL_ERROR; details only in server log",
+        "result": "PASS"
+    },
+    "bin/check-production-config.php": {
+        "good production env": "0 FAIL, 0 WARN",
+        "unsafe env": "12 FAIL: APP_ENV, APP_DEBUG, APP_URL, JWT_SECRET, JWT_AUDIENCE / JWT_ADMIN_AUDIENCE, DB_USERNAME, DB_PASSWORD, PASSWORD_RESET_URL, MAIL_FROM, RATE_LIMIT_AUTH_PER_MINUTE, ARGON2_*, TRUSTED_PROXIES",
+        ".env.example as production": "FAIL (as intended)",
+        "result": "PASS"
+    },
+    "bin/revoke-sessions.php (JWT rotation / incident)": {
+        "member access + refresh": "401",
+        "staff access + refresh": "401",
+        "new sign-in": "200",
+        "audit": "ALL_SESSIONS_REVOKED (SYSTEM, with reason and counts)",
+        "result": "PASS"
+    },
+    "JWT_SECRET rotation": {
+        "old access token": "401",
+        "refresh token": "200 → new access token works",
+        "after a leak": "also run bin/revoke-sessions.php --scope=all",
+        "result": "PASS"
+    }
+}

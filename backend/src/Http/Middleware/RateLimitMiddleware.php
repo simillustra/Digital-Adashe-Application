@@ -30,8 +30,9 @@ final class RateLimitMiddleware implements MiddlewareInterface
 
     public static function clientIp(ServerRequestInterface $request): string
     {
-        // REMOTE_ADDR only: X-Forwarded-For is client-controlled unless a trusted proxy is configured.
-        return (string) ($request->getServerParams()['REMOTE_ADDR'] ?? 'unknown');
+        // Resolved by ClientIpMiddleware (TRUSTED_PROXIES); otherwise REMOTE_ADDR — X-Forwarded-For is client-controlled.
+        $resolved = $request->getAttribute(ClientIpMiddleware::ATTRIBUTE);
+        return is_string($resolved) && $resolved !== '' ? $resolved : (string) ($request->getServerParams()['REMOTE_ADDR'] ?? 'unknown');
     }
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface

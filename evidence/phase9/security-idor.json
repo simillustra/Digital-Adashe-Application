@@ -1,0 +1,60 @@
+{
+    "BC-scoped routes with another member's BC": {
+        "checks": [
+            "GET /board-contributions/{downline} → 404",
+            "GET /board-contributions/{unrelated} → 404",
+            "GET /board-contributions/{downline}/status → 404",
+            "GET /board-contributions/{unrelated}/status → 404",
+            "GET /board-contributions/{downline}/tree → 404",
+            "GET /board-contributions/{unrelated}/tree → 404",
+            "GET /board-contributions/{downline}/history → 404",
+            "GET /board-contributions/{unrelated}/history → 404",
+            "GET /board-contributions/{downline}/referrals → 404",
+            "GET /board-contributions/{unrelated}/referrals → 404"
+        ],
+        "result": "PASS"
+    },
+    "Own-only lists": {
+        "lists": [
+            "/api/v1/me/board-contributions",
+            "/api/v1/me/payouts",
+            "/api/v1/me/wallet/transactions",
+            "/api/v1/me/notifications",
+            "/api/v1/me/benefit-claims",
+            "/api/v1/me",
+            "/api/v1/me/wallet",
+            "/api/v1/auth/me"
+        ],
+        "result": "PASS"
+    },
+    "Tree / referrals expose no personal data of other members": {
+        "fields never present": "Phone, Email, GovIdNumber, BankAccountNumber, WalletBalance, PersonalIdentityId",
+        "result": "PASS"
+    },
+    "Notifications": {
+        "other member's id": "404, unchanged",
+        "read-all": "own rows only",
+        "result": "PASS"
+    },
+    "PATCH /me mass assignment": {
+        "status": 200,
+        "unchanged": "KycStatus, AccountStatus, WalletBalance, TotalContributed, Phone, FullName, GovIdNumber, Uuid",
+        "result": "PASS"
+    },
+    "Token confusion and forged tokens": {
+        "admin token on a member route": 401,
+        "refresh token used as access token": 401,
+        "alg=none": 401,
+        "signed with another key": 401,
+        "admin audience": 401,
+        "expired": 401,
+        "subject swapped to another member (valid key, own session)": 401,
+        "garbage": 401,
+        "member token on all 38 admin routes": 401,
+        "result": "PASS"
+    },
+    "Suspended member": {
+        "existing token": "401",
+        "result": "PASS"
+    }
+}

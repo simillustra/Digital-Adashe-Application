@@ -1,0 +1,57 @@
+{
+    "KYC approve": {
+        "SUPER_ADMIN": "ALLOWED 200 → VERIFIED (audit rows: 1)",
+        "CEO": "ALLOWED 200 → VERIFIED (audit rows: 1)",
+        "NETWORK_ADMIN": "REFUSED 403 → PENDING",
+        "IDENTITY_OFFICER": "ALLOWED 200 → VERIFIED (audit rows: 1)",
+        "TREASURER": "REFUSED 403 → PENDING",
+        "RISK_MANAGER": "REFUSED 403 → PENDING",
+        "MEMBER_WELFARE": "REFUSED 403 → PENDING",
+        "MEMBER token": "REFUSED 401",
+        "result": "PASS"
+    },
+    "mark-paid": {
+        "SUPER_ADMIN": "ALLOWED 200 → PAID / wallet 1250.00 (audit rows: 1)",
+        "CEO": "REFUSED 403 → READY / wallet 0.00",
+        "NETWORK_ADMIN": "REFUSED 403 → READY / wallet 0.00",
+        "IDENTITY_OFFICER": "REFUSED 403 → READY / wallet 0.00",
+        "TREASURER": "ALLOWED 200 → PAID / wallet 1250.00 (audit rows: 1)",
+        "RISK_MANAGER": "REFUSED 403 → READY / wallet 0.00",
+        "MEMBER_WELFARE": "REFUSED 403 → READY / wallet 0.00",
+        "MEMBER token": "REFUSED 401",
+        "result": "PASS"
+    },
+    "force-advance": {
+        "SUPER_ADMIN": "ALLOWED 200 → L2 (audit rows: 1)",
+        "CEO": "REFUSED 403 → L1",
+        "NETWORK_ADMIN": "ALLOWED 200 → L2 (audit rows: 1)",
+        "IDENTITY_OFFICER": "REFUSED 403 → L1",
+        "TREASURER": "REFUSED 403 → L1",
+        "RISK_MANAGER": "REFUSED 403 → L1",
+        "MEMBER_WELFARE": "REFUSED 403 → L1",
+        "MEMBER token": "REFUSED 401",
+        "result": "PASS"
+    },
+    "settings write": {
+        "SUPER_ADMIN": "ALLOWED 200 → MONDAY (audit rows: 1)",
+        "CEO": "REFUSED 403 → FRIDAY",
+        "NETWORK_ADMIN": "REFUSED 403 → FRIDAY",
+        "IDENTITY_OFFICER": "REFUSED 403 → FRIDAY",
+        "TREASURER": "REFUSED 403 → FRIDAY",
+        "RISK_MANAGER": "REFUSED 403 → FRIDAY",
+        "MEMBER_WELFARE": "REFUSED 403 → FRIDAY",
+        "MEMBER token": "REFUSED 401",
+        "result": "PASS"
+    },
+    "staff role change": {
+        "SUPER_ADMIN": "ALLOWED 200 → TREASURER (audit rows: 1)",
+        "CEO": "REFUSED 403 → MEMBER_WELFARE",
+        "NETWORK_ADMIN": "REFUSED 403 → MEMBER_WELFARE",
+        "IDENTITY_OFFICER": "REFUSED 403 → MEMBER_WELFARE",
+        "TREASURER": "REFUSED 403 → MEMBER_WELFARE",
+        "RISK_MANAGER": "REFUSED 403 → MEMBER_WELFARE",
+        "MEMBER_WELFARE": "REFUSED 403 → MEMBER_WELFARE",
+        "MEMBER token": "REFUSED 401",
+        "result": "PASS"
+    }
+}

@@ -17,8 +17,8 @@ composer.phar
 **/.angular/
 **/.ionic/
 **/www/
-**/android/
-**/ios/
+# mobile/android and mobile/ios ARE source (Capacitor native projects, Phase 8): commit them.
+# Their own .gitignore files exclude Gradle/Xcode build output and the copied web bundle.
 
 # OS / IDE
 .DS_Store
@@ -36,3 +36,7 @@ npm-debug.log*
 *.pem
 *.key
 credentials.json
+# Android release signing (never in the repo; see backend/RUNBOOK.md → Mobile release)
+*.jks
+*.keystore
+keystore.properties

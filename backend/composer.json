@@ -60,7 +60,14 @@
       "Composer\\Config::disableProcessTimeout",
       "php bin/phase5-evidence.php"
     ],
-    "test:phase5": "phpunit --filter \"RoleMatrixTest|IdorTest|OpenApiContractTest|Admin\""
+    "test:phase5": "phpunit --filter \"RoleMatrixTest|IdorTest|OpenApiContractTest|Admin\"",
+    "test:phase9": "phpunit tests/Integration/Phase9",
+    "e2e:journey": [
+      "Composer\\Config::disableProcessTimeout",
+      "php bin/e2e-journey.php"
+    ],
+    "check:production": "php bin/check-production-config.php",
+    "report:phase9": "php bin/phase9-report.php"
   },
   "minimum-stability": "stable",
   "prefer-stable": true,
@@ -75,7 +82,11 @@
     "evidence:phase0": "Collect Phase 0 Evidence Gate files into ../evidence/phase0",
     "test:integration": "Run Integration suite (needs DB_TEST_* -> migrated *_test DB)",
     "evidence:phase2": "Phase 2 HTTP evidence against a running `composer serve` -> ../evidence/phase2",
-    "evidence:phase3": "Phase 3 HTTP evidence against a running `composer serve` -> ../evidence/phase3"
+    "evidence:phase3": "Phase 3 HTTP evidence against a running `composer serve` -> ../evidence/phase3",
+    "test:phase9": "Phase 9 suites: E2E journeys, IDOR, auth rate limits, role matrix, audit coverage, production config, schema review",
+    "e2e:journey": "Black-box E2E journey over HTTP (needs E2E_BASE_URL, E2E_SUPER_*, E2E_ALLOW_WRITES=1; throwaway DB only)",
+    "check:production": "Check the production environment before a deploy (exit 1 on any FAIL)",
+    "report:phase9": "Build ../E2E_REPORT.md from ../evidence/phase9"
   },
   "config": {
     "sort-packages": true,

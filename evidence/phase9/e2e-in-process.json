@@ -1,0 +1,40 @@
+{
+    "A: KYC → BC → force-advance to L9 → reinsertion": {
+        "Staff": "IDENTITY_OFFICER, NETWORK_ADMIN, TREASURER invited via API (first-login password change)",
+        "BC before KYC": "403",
+        "Idempotent replay": "same BC returned (Idempotent-Replayed: true); same key + different body → 409",
+        "Wallet before → after reinsertion": "0.00 → 370000.00",
+        "PAYOUT_CREDIT rows": "1 × 370000.00",
+        "L9 gross / fee / net / status": "375000.00 / 5000.00 / 370000.00 / PAID",
+        "L2 bonus (HasReferred = 0)": "none",
+        "L3–L8 net (CALCULATED)": "L3 7500.00, L4 5000.00, L5 15000.00, L6 12500.00, L7 62500.00, L8 62500.00",
+        "Old BC": "REINSERTED at L9 (status: COMPLETED_AND_REINSERTED)",
+        "New BC": "ACTIVE L1, cycle 2",
+        "mark-paid on L9": "422 (no double credit)",
+        "Treasurer pays L3": "wallet 377500.00",
+        "Audit actions": {
+            "ADMIN_PASSWORD_CHANGED": 3,
+            "BC_CREATED": 1,
+            "FORCE_ADVANCED": 8,
+            "IDENTITY_CREATED": 1,
+            "KYC_VERIFIED": 1,
+            "LEVEL_ADVANCED": 8,
+            "MEMBER_REGISTERED": 1,
+            "PAYOUT_BATCH_RUN": 1,
+            "PAYOUT_MARKED_PAID": 1,
+            "PAYOUT_PAID": 1,
+            "REINSERTION_COMPLETED": 1,
+            "STAFF_INVITED": 3
+        },
+        "result": "PASS"
+    },
+    "B: 512 members registered + KYC + BC via the API (organic L9)": {
+        "Members / BCs created through the API": "512 / 512",
+        "Root wallet after reinsertion": "370000.00",
+        "Root L2 bonus (HasReferred = 1)": "1250.00",
+        "Root L9 gross / fee / net": "375000.00 / 5000.00 / 370000.00",
+        "Root boards": "old REINSERTED L9; new ACTIVE L1 cycle 2",
+        "Wall time (1,536 API calls + progression)": "13.7 s",
+        "result": "PASS"
+    }
+}

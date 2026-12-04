@@ -1,0 +1,13 @@
+# Production-mode smoke (APP_ENV=production, DOCS_ENABLED=true on purpose) — 2026-12-03T21:51:40Z
+/api/docs                    404
+/api/docs/openapi.yaml       404
+/api/docs/swagger-init.js    404
+/api/v1/health               200
+
+## Response headers of /api/v1/health
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Cache-Control: no-store
+Strict-Transport-Security: max-age=31536000; includeSubDomains
+Content-Security-Policy: default-src 'none'; frame-ancestors 'none'

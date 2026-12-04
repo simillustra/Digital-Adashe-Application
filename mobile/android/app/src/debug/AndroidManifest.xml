@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DEBUG BUILDS ONLY: lets the emulator reach a local http backend (10.0.2.2 / localhost). Release builds keep Android's
+     default (no cleartext) and must use an https API_BASE_URL. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:networkSecurityConfig="@xml/network_security_config" />
+</manifest>

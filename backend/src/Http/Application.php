@@ -34,6 +34,7 @@ use Adashe\Http\Controller\BoardContributionController;
 use Adashe\Http\Controller\MemberController;
 use Adashe\Http\Middleware\AdminAuthenticateMiddleware;
 use Adashe\Http\Middleware\AuthenticateMiddleware;
+use Adashe\Http\Middleware\ClientIpMiddleware;
 use Adashe\Http\Middleware\ErrorHandlerMiddleware;
 use Adashe\Http\Middleware\JsonBodyMiddleware;
 use Adashe\Http\Middleware\RateLimitMiddleware;
@@ -339,7 +340,8 @@ final class Application implements RequestHandlerInterface
 
         // Public: health + dev-only Swagger UI (Phase 5)
         $system = new SystemController($pdo, $responder, $clock, $queueMode, dirname(__DIR__, 2) . '/openapi/openapi.yaml',
-            $config->bool('DOCS_ENABLED', !$config->isProduction()));
+            // Phase 9: Swagger UI and the raw spec are never served in production, whatever DOCS_ENABLED says.
+            !$config->isProduction() && $config->bool('DOCS_ENABLED', true));
         $this->router->add('GET', '/api/v1/health', $system->health(...), []);   // no DB-backed limiter: must answer 503 when the DB is down
         $this->router->add('GET', '/api/docs', $system->docs(...), []);
         $this->router->add('GET', '/api/docs/openapi.yaml', $system->openApi(...), []);
@@ -347,8 +349,9 @@ final class Application implements RequestHandlerInterface
 
         $this->pipeline = new Pipeline([
             new RequestIdMiddleware(),
-            new SecurityHeadersMiddleware(),
+            new SecurityHeadersMiddleware($config->isProduction() && str_starts_with($config->string('APP_URL', ''), 'https://')),
             new ErrorHandlerMiddleware($responder, $overrides['error_logger'] ?? null),
+            new ClientIpMiddleware($config->optional('TRUSTED_PROXIES')),
             new JsonBodyMiddleware(),
         ], $this->router);
     }

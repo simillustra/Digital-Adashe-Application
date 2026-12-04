@@ -105,3 +105,41 @@ Do not start Phase X+1.
 
 *Office of the CEO · Digital Adashe Cooperative · Co-operative Societies Act 1993*
 # Digital-Adashe-Application
+# Digital Adashe — December 2026 Updates
+
+This package adds two critical MVP extensions to the AI-assisted build programme.
+
+## Contents
+
+| Path | Description |
+|------|-------------|
+| `docs/Digital_Adashe_Payments_Vouchers_PRD.docx` | Pay-in (Paystack, Flutterwave), payout (BuyPower MFB), voucher system, 2FA, fees, ledger |
+| `docs/Digital_Adashe_Domain_Rules_Boards_Referral_Placement.docx` | 2×8 binary, optional/auto referral, spillover, commissions, reinsertion, payment gate |
+| `AI_PROMPTS/` | Copy-paste phase prompts for AI coding sessions |
+| `PROGRESS_ADDENDUM.md` | Extra checklist items to merge into your main PROGRESS.md |
+
+## How to use
+
+1. Unzip into your existing `Digital_Adashe_Starter` (or repo root).
+2. Move the two PRDs into `docs/`.
+3. Copy `AI_PROMPTS/*.md` into your `AI_PROMPTS/` folder.
+4. Merge checklist items from `PROGRESS_ADDENDUM.md` into `PROGRESS.md`.
+5. Run AI sessions with **GLOBAL master prompt** + the relevant new phase block only.
+
+## Recommended order
+
+```
+Phase 3  (+ Domain Rules: placement, auto-referral, spillover)
+Phase 3b / 5b  (Payments: contribution pay-in gate, adapters)
+Phase 4  (+ Domain Rules: commissions, reinsertion)
+Phase 5b (Vouchers + 2FA + fees + BuyPower payout adapter)
+Phase 6–7 UI updates for pay contribution + vouchers
+```
+
+## Critical constants (unchanged)
+
+- Contribution: ₦5,000  
+- Reinsertion fee: ₦5,000  
+- L9 net: ₦370,000  
+- L2 referral: ₦1,250 only if HasReferred = 1  
+- Max direct downlines: 2  

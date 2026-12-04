@@ -65,7 +65,7 @@
     "@angular/cli": "^20.3.43",
     "@angular/compiler-cli": "^20.3.0",
     "@axe-core/playwright": "^4.14.1",
-    "@capacitor/assets": "^3.0.5",
+    "@capacitor/assets": "^4.0.0",
     "@capacitor/cli": "^8.6.3",
     "@playwright/test": "1.63",
     "@types/jasmine": "~5.1.0",
