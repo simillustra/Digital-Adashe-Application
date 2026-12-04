@@ -20,7 +20,7 @@ final class Phase4Report
         'T5' => 'mark-paid rejects non-READY / safe replay',
         'T6' => 'Spillover parent without ReferralCode use → no HasReferred, 0 at L2',
         'T7' => 'Ineligible referrer → fallback to the next eligible upline, fires once',
-        'T8' => 'Ineligible referrer, no eligible upline or SURPLUS policy → surplus / risk fund, fires once',
+        'T8' => 'Ineligible referrer, no eligible (or only already-paid) upline, or SURPLUS policy → surplus / risk fund, fires once',
     ];
 
     /** @var array<string,array{title:string,facts:array<string,string>}> */
