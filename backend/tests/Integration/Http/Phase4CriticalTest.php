@@ -430,15 +430,9 @@ final class Phase4CriticalTest extends ApiTestCase
         $u = $this->member();
         $uBc = $this->bc($u);
         $r = $this->member();
-        $rBc = $this->bc($r, $uBc['code']);                       // R referred by U → U.HasReferred = 1
-        // A BC receives one L2 bonus per cycle ("already paid" is ineligible), so for U to be an eligible upline
-        // it must not have been paid its own: U reaches L2 while U's member is suspended (that bonus goes to surplus).
-        self::$pdo->prepare("UPDATE personal_identity SET AccountStatus = 'SUSPENDED' WHERE Id = ?")->execute([$u['piId']]);
+        $rBc = $this->bc($r, $uBc['code']);                       // R referred by U
         $this->bc($this->member(), $rBc['code']);
-        $this->bc($this->member(), $rBc['code']);                 // U: 4 partners → L2 (suspended); R: 3 incl. itself
-        $this->assertSame('L2', $this->scalar('SELECT CurrentLevel FROM board_contribution WHERE Id = ?', [$uBc['bcId']]));
-        $this->assertSame('SURPLUS', $this->scalar('SELECT Outcome FROM commission_posting WHERE SourceBcId = ?', [$uBc['bcId']]));
-        self::$pdo->prepare("UPDATE personal_identity SET AccountStatus = 'ACTIVE' WHERE Id = ?")->execute([$u['piId']]);
+        $this->bc($this->member(), $rBc['code']);                 // R: HasReferred = 1, 3 partners incl. itself
         self::$pdo->prepare("UPDATE personal_identity SET AccountStatus = 'SUSPENDED' WHERE Id = ?")->execute([$r['piId']]);
         $this->bc($this->member(), $rBc['code']);                 // R reaches L2 while its member is suspended
 
@@ -458,10 +452,8 @@ final class Phase4CriticalTest extends ApiTestCase
             [(int) $fb['BoardContributionId'], (int) $fb['PersonalIdentityId'], (int) $fb['SourceBcId'], $fb['Level'], $fb['TxnType'],
              $fb['GrossAmount'], $fb['ReinsertionFee'], $fb['NetAmount'], (string) $fb['IsReferralBonus'], $fb['Status']]);
         $this->assertSame(1, (int) $this->scalar("SELECT COUNT(*) FROM audit_log WHERE Action = 'COMMISSION_FALLBACK' AND EntityId = ?", [$rBc['bcId']]));
-        // U now holds its one L2 bonus of this cycle
-        $this->assertSame('1', (string) $this->scalar('SELECT ReferralBonusPaid FROM board_contribution WHERE Id = ?', [$uBc['bcId']]));
-        $this->assertSame(1, (int) $this->scalar("SELECT COUNT(*) FROM payout_ledger WHERE BoardContributionId = ? AND Level = 'L2'", [$uBc['bcId']]));
-        $this->assertSame('ALREADY_PAID', $this->scalar('SELECT fn_ReferralCommissionIneligibility(?)', [$uBc['bcId']]));
+        // U's own L2 bonus is separate and untouched
+        $this->assertSame(1, (int) $this->scalar("SELECT COUNT(*) FROM payout_ledger WHERE BoardContributionId = ? AND TxnType = 'REFERRAL_BONUS'", [$uBc['bcId']]));
 
         // fires once: replay the engine, the sweep and the service; the database refuses a duplicate
         $this->replayCommission($rBc['bcId']);
@@ -469,7 +461,7 @@ final class Phase4CriticalTest extends ApiTestCase
         $this->assertSame(1, (int) $this->scalar('SELECT COUNT(*) FROM payout_ledger WHERE SourceBcId = ?', [$rBc['bcId']]));
         $this->assertSame(1, (int) $this->scalar("SELECT COUNT(*) FROM audit_log WHERE Action = 'COMMISSION_FALLBACK' AND EntityId = ?", [$rBc['bcId']]));
         $this->assertDuplicateRefused("INSERT INTO payout_ledger (Uuid, BoardContributionId, PersonalIdentityId, Level, BoardName, GrossAmount, ReinsertionFee, NetAmount, IsReferralBonus, SourceBcId, Status)
-            VALUES (UUID(), ?, ?, 'L2', 'Bronze-2', 1250.00, 0.00, 1250.00, 1, ?, 'CALCULATED')", [$uBc['bcId'], $u['piId'], $rBc['bcId']], 'uq_pl_bc_level');
+            VALUES (UUID(), ?, ?, 'L2', 'Bronze-2', 1250.00, 0.00, 1250.00, 1, ?, 'CALCULATED')", [$uBc['bcId'], $u['piId'], $rBc['bcId']], 'uq_pl_bc_level_source');
         $this->assertDuplicateRefused("INSERT INTO commission_posting (Uuid, SourceBcId, Level, Amount, Status, IneligibleReason)
             VALUES (UUID(), ?, 'L2', 1250.00, 'PENDING_FALLBACK', 'ACCOUNT_SUSPENDED')", [$rBc['bcId']], 'uq_cpost_source_level');
 
@@ -489,7 +481,7 @@ final class Phase4CriticalTest extends ApiTestCase
             'commission_posting' => "{$post['Status']} / {$post['Outcome']} / {$post['IneligibleReason']} / {$post['Amount']}",
             'Fallback payout_ledger row' => "BC U, SourceBcId R, {$fb['TxnType']}, {$fb['GrossAmount']} / {$fb['NetAmount']}",
             'After replaying engine + sweep + service ×2' => '1 posting, 1 fallback row, 1 COMMISSION_FALLBACK audit',
-            'Duplicate insert' => 'refused by uq_pl_bc_level and uq_cpost_source_level',
+            'Duplicate insert' => 'refused by uq_pl_bc_level_source and uq_cpost_source_level',
             'U wallet delta after mark-paid' => $delta,
         ]);
     }
@@ -513,17 +505,9 @@ final class Phase4CriticalTest extends ApiTestCase
             [$rb, $postb, $rfb] = $this->suspendedReferrerAtL2($u['code']);
             $this->assertSame('SURPLUS', $postb['PolicyApplied']);
             $this->assertSame(0, (int) $this->scalar('SELECT COUNT(*) FROM payout_ledger WHERE SourceBcId = ?', [$rb['bcId']]));
-            // (c) UPLINE policy, but the only upline already received its own L2 bonus ("already paid") → surplus
-            $this->setPolicy('UPLINE');
-            $u2 = $this->bc($this->member());
-            [$rc, $postc, $rfc] = $this->suspendedReferrerAtL2($u2['code']);
-            $this->assertSame('1', (string) $this->scalar('SELECT ReferralBonusPaid FROM board_contribution WHERE Id = ?', [$u2['bcId']]));
-            $this->assertSame(1, (int) $this->scalar("SELECT COUNT(*) FROM payout_ledger WHERE BoardContributionId = ? AND Level = 'L2'", [$u2['bcId']]),
-                'The upline keeps exactly its own 1250.00 — never a second L2 bonus.');
-            $facts['(c) UPLINE policy, upline already paid its own L2'] = "{$postc['Outcome']} / risk_fund_ledger {$rfc['Type']} {$rfc['Category']} {$rfc['Amount']}";
             $facts['(b) SURPLUS policy, eligible upline exists'] = "{$postb['Outcome']} / risk_fund_ledger {$rfb['Type']} {$rfb['Category']} {$rfb['Amount']}";
 
-            foreach ([[$ra, $posta], [$rb, $postb], [$rc, $postc]] as [$r, $post]) {
+            foreach ([[$ra, $posta], [$rb, $postb]] as [$r, $post]) {
                 $this->replayCommission($r['bcId']);
                 $this->assertSame(1, (int) $this->scalar('SELECT COUNT(*) FROM commission_posting WHERE SourceBcId = ?', [$r['bcId']]));
                 $this->assertSame(1, (int) $this->scalar("SELECT COUNT(*) FROM audit_log WHERE Action = 'COMMISSION_FALLBACK' AND EntityId = ?", [$r['bcId']]));
@@ -537,7 +521,7 @@ final class Phase4CriticalTest extends ApiTestCase
         } finally {
             $this->setPolicy('UPLINE');
         }
-        Phase4Report::record('T8', 'Ineligible referrer, no eligible (or only already-paid) upline, or SURPLUS policy → surplus / risk fund, fires once', $facts);
+        Phase4Report::record('T8', 'Ineligible referrer, no eligible upline or SURPLUS policy → surplus / risk fund, fires once', $facts);
     }
 
     /**

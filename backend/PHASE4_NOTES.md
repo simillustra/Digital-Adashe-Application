@@ -184,12 +184,10 @@ The only referral commission in the PRDs is the L2 bonus (`fn_GetPayoutAmount('L
 | `HasReferred = 1`, eligible | `REFERRAL_BONUS` payout row for the BC + posting `DIRECT` (T3) |
 | `HasReferred = 1`, **not eligible** | no payout for the BC; posting `PENDING_FALLBACK` written in the same transaction as the advance; `CommissionService` then applies the policy (T7, T8) |
 
-* **Eligible** = BC `ACTIVE`, `HasReferred = 1`, member `AccountStatus = ACTIVE` (a SUSPENDED or CLOSED member is not paid),
-  and **not already paid**: the BC has not received an L2 referral bonus this cycle (`ReferralBonusPaid = 0`).
-  *(Migration 0037, 2026-12-05, from the user's Phase 4 spec item 4 "suspended, blocked, policy, already paid".)*
-  So a BC receives **at most one 1250.00 L2 bonus per cycle**, its own or a fallback, and `uq_pl_bc_level`
-  (one payout per BC per level) enforces it again in the database. A BC that received a fallback has used its
-  bonus: when it reaches L2 itself, its own bonus goes to the fallback policy. A reinserted BC is a new cycle.
+* **Eligible** = BC `ACTIVE`, `HasReferred = 1`, member `AccountStatus = ACTIVE` (a SUSPENDED or CLOSED member is not paid).
+  A BC that already received its own L2 bonus **can** still receive fallback bonuses — the user's decision of
+  2026-12-04: "every one who directly refers gets the referral bonus irrespective of the number of times".
+  *(0037 briefly made "already paid" ineligible; 0038 reverted it.)*
 * **UPLINE** (default; Domain Rules §6 order "(1) upline, or (2) surplus"): walk the *referral* line —
   `ReferredByBcId`, then that BC's `ReferredByBcId`, … ("commissions use ReferredBy", §6) — and pay the first BC that
   is eligible and belongs to a **different member**: `payout_ledger` row on that BC, `TxnType REFERRAL_BONUS_FALLBACK`,
@@ -197,7 +195,8 @@ The only referral commission in the PRDs is the L2 bonus (`fn_GetPayoutAmount('L
 * **SURPLUS**: `risk_fund_ledger` INFLOW `SURPLUS_ALLOCATION` 1250.00 (running balance as `sp_AllocateSurplusToRiskFund`).
 * **Once only**: the posting row is locked and moved to `POSTED` together with its payout / risk-fund row;
   `uq_cpost_source_level`, `uq_cpost_payout`, `uq_cpost_risk_fund` and `uq_pl_bc_level` refuse a duplicate in the
-  database (T7 asserts both). (0036 briefly used `uq_pl_bc_level_source`; 0037 restored `uq_pl_bc_level`.)
+  database (T7 asserts both). `uq_pl_bc_level_source` (0036, restored by 0038) keeps a BC's own payouts at one per level
+  and allows one fallback row per source BC.
 * Audit: `LEVEL_ADVANCED` now carries `Commission` (`DIRECT` / `PENDING_FALLBACK`) and `IneligibleReason`;
   `COMMISSION_FALLBACK` for each fallback, `RISK_FUND_ALLOCATED` for a surplus row.
 
@@ -217,7 +216,7 @@ configured entry node. A reinsertion BC created before this change that already 
 
 | # | Decision taken | Alternative |
 |---|---|---|
-| D-C1 | "Ineligible" = member account not ACTIVE (or BC not ACTIVE), or BC already paid an L2 bonus this cycle. The schema has no separate "blocked" or "policy" flag; SUSPENDED / CLOSED cover blocking | add KYC status or other policy flags |
+| D-C1 | "Ineligible" = member account not ACTIVE (or BC not ACTIVE). The schema has no separate "blocked" or "policy" flag; SUSPENDED / CLOSED cover blocking | add KYC status or other policy flags |
 | D-C2 | Fallback walks the **referral** line (`ReferredByBcId`) | walk the placement tree (`PlacementParentBcId`) |
-| D-C3 | **Changed 2026-12-05:** an upline that already had its L2 bonus this cycle is skipped ("already paid"). In practice most fallbacks therefore reach the surplus / risk fund, because a referrer usually reaches L2 before the BCs it referred | let such an upline receive a second 1250.00 |
+| D-C3 | **Decided by the user 2026-12-04:** an upline that already had its own L2 bonus still receives fallback bonuses, as many as come to it | — |
 | D-C4 | Unknown policy value → SURPLUS (no person is paid by a misconfiguration) | refuse to resolve until fixed |

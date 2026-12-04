@@ -19,10 +19,8 @@ use PDO;
  *   HasReferred = 1 and eligible         -> payout_ledger REFERRAL_BONUS for the BC + commission_posting DIRECT
  *   HasReferred = 1 and NOT eligible     -> no payout for the BC; commission_posting PENDING_FALLBACK
  *
- * "Eligible" is fn_ReferralCommissionIneligibility (NULL = eligible): the BC is ACTIVE, HasReferred = 1, the
- * member's AccountStatus is ACTIVE (a SUSPENDED or CLOSED member is not paid a referral commission), and the BC has
- * not already received an L2 referral bonus this cycle (ReferralBonusPaid = 0 — "already paid", migration 0037).
- * So a BC receives at most ONE 1250.00 L2 bonus per cycle, its own or a fallback; uq_pl_bc_level enforces it.
+ * "Eligible" is fn_ReferralCommissionIneligibility (NULL = eligible): the BC is ACTIVE, HasReferred = 1 and the
+ * member's AccountStatus is ACTIVE (a SUSPENDED or CLOSED member is not paid a referral commission).
  *
  * This service resolves a PENDING_FALLBACK posting with system_setting COMMISSION_FALLBACK_POLICY:
  *
@@ -33,7 +31,7 @@ use PDO;
  *   SURPLUS cooperative surplus / risk fund: risk_fund_ledger INFLOW SURPLUS_ALLOCATION.
  *
  * Exactly once: the posting row is locked and moved PENDING_FALLBACK -> POSTED in one transaction with the payout
- * or risk-fund row; uq_cpost_source_level, uq_cpost_payout, uq_cpost_risk_fund and uq_pl_bc_level make a
+ * or risk-fund row; uq_cpost_source_level, uq_cpost_payout, uq_cpost_risk_fund and uq_pl_bc_level_source make a
  * second posting impossible in the database. Replays (job retry, sweep) return the existing posting.
  * Audit: COMMISSION_FALLBACK (+ RISK_FUND_ALLOCATED for SURPLUS). DIRECT is audited by LEVEL_ADVANCED.
  */
@@ -126,8 +124,6 @@ final class CommissionService
             $beneficiary = $policy === self::POLICY_UPLINE ? $this->eligibleUpline($source) : null;
 
             if ($beneficiary !== null) {
-                // The beneficiary has now been paid its one L2 bonus of this cycle ("already paid" from here on).
-                $this->pdo->prepare('UPDATE board_contribution SET ReferralBonusPaid = 1 WHERE Id = ?')->execute([$beneficiary['Id']]);
                 $this->pdo->prepare(
                     "INSERT INTO payout_ledger (Uuid, BoardContributionId, PersonalIdentityId, Level, BoardName, GrossAmount,
                          ReinsertionFee, NetAmount, IsReferralBonus, SourceBcId, Status, CreatedAt, UpdatedAt)
@@ -189,15 +185,7 @@ final class CommissionService
                 return null;
             }
             if ($c['Reason'] === null && (int) $c['PersonalIdentityId'] !== (int) $source['PersonalIdentityId']) {
-                // Lock it and check again: its own L2 advance or another fallback may be paying it right now.
-                $l = $this->pdo->prepare('SELECT Id, Uuid, PersonalIdentityId, ReferredByBcId FROM board_contribution WHERE Id = ? FOR UPDATE');
-                $l->execute([$next]);
-                $locked = $l->fetch();
-                $again = $this->pdo->prepare('SELECT fn_ReferralCommissionIneligibility(?)');
-                $again->execute([$next]);
-                if ($locked && $again->fetchColumn() === null) {
-                    return $locked;
-                }
+                return $c;
             }
             $next = $c['ReferredByBcId'] === null ? null : (int) $c['ReferredByBcId'];
         }
