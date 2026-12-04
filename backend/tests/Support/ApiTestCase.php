@@ -56,9 +56,12 @@ abstract class ApiTestCase extends TestCase
     }
 
     /** @param array<string,string> $configOverrides */
-    protected function boot(?RateLimiterInterface $limiter = null, string $queue = 'sync', array $configOverrides = []): void
+    protected function boot(?RateLimiterInterface $limiter = null, string $queue = 'sync', array $configOverrides = [],
+                            ?\Adashe\Application\Board\ContributionGate $contributionGate = null): void
     {
-        $this->app = new Application(self::config($configOverrides), [
+        $this->app = new Application(self::config($configOverrides), array_filter([
+            'contribution_gate' => $contributionGate,
+        ]) + [
             'pdo' => self::$pdo,
             'clock' => $this->clock,
             'queue' => $queue,

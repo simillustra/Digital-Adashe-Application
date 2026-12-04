@@ -16,7 +16,7 @@
 | 0 | Foundation | `IN PROGRESS` (awaiting `composer install` evidence + gate review) | — | |
 | 1 | Database | `IN PROGRESS` (awaiting gate review) | — | |
 | 2 | Auth / Identity / KYC | `IN PROGRESS` (awaiting gate review; Phases 0–1 not yet PASSED) | — | |
-| 3 | Board Contribution + Placement | `IN PROGRESS` (awaiting gate review; Phases 0–2 not yet PASSED) | — | |
+| 3 | Board Contribution + Placement | `IN PROGRESS` (Domain Rules addendum built 2026-12-04; full suite + HTTP evidence green on dev machine; awaiting gate review; Phases 0–2 not yet PASSED) | — | |
 | 4 | Progression / Payouts / Reinsertion | `IN PROGRESS` (T1–T5 green locally 2026-12-03, `evidence/phase4/`; awaiting gate review; Phases 0–3 not yet PASSED) | — | |
 | 5 | RBAC + OpenAPI freeze | `IN PROGRESS` (all deliverables built, 188 tests green in sandbox; awaiting local run, gate review, tag `api-v1.0`) | — | |
 | 6 | Admin Web | `IN PROGRESS` (all deliverables built; e2e 22/22 + unit 27/27 green in sandbox; awaiting local run, gate review — Phase 5 / `api-v1.0` still open) | — | |
@@ -198,17 +198,21 @@
 
 ## Phase 3 — Board Contribution + Placement
 
-**Goal:** Create BC, referral handling, placement, contribution payment.
+**Goal:** Create BC, referral handling, placement, contribution payment. **Updated 2026-12-04** to the Domain Rules addendum
+(`docs/Digital_Adashe_Domain_Rules_Boards_Referral_Placement.docx`, prompt `AI_PROMPTS/PHASE_03_Domain_Placement_Referral.md`):
+optional + automatic referral, spillover, payment gate.
 
-**Status:** `IN PROGRESS` — deliverables complete, awaiting human Evidence Gate review  
+**Status:** `IN PROGRESS` — deliverables complete and green on the dev machine (2026-12-04), awaiting human Evidence Gate review  
 **Depends on:** Phase 2 PASSED (**not yet** — see Notes)  
 **Started:** 2026-12-03  
 **Passed:** —
 
 ### Checklist
 
-> Reviewer: `composer install`, then `composer test` (the suite builds `digital_adashe_test` itself, migrations 0001–0028).
-> Then `php bin/db.php migrate` on the dev DB, `composer serve` + `composer evidence:phase3`. Pointers in *italics*.
+> Reviewer: from `backend/`, `composer install`, then `composer test` (the suite builds `digital_adashe_test` itself, migrations 0001–0034).
+> Then `php bin/db.php migrate` on the dev DB (adds 0034), `composer serve` + `composer evidence:phase3`. Pointers in *italics*.
+
+**Original Phase 3 deliverables**
 
 - [ ] `POST /api/v1/board-contributions` (Idempotency-Key supported) — *`BoardContributionApiTest::testCreate…`, `testIdempotent…`; HTTP steps 2–6*
 - [ ] `GET /api/v1/board-contributions/{uuid}` — *`testShowReturnsPrdFields`, `testAnotherMembersBcIsNotFound`; steps 8, 10*
@@ -218,31 +222,47 @@
 - [ ] `ContributionAmount` always 5000 — *`testCreate…`, `testContributionAmountCannotBeOverriddenFromTheBody` (+ DB CHECK from Phase 1)*
 - [ ] Unique `ReferralCode` generated — *`testEveryBcGetsItsOwnUniqueReferralCode`, `PlacementPolicyTest::testReferralCodes…`*
 - [ ] Optional referrer code → `HasReferred=1`, `referral_event` row — *`testReferralSetsHasReferredRecordsEventAndPlacesUnderReferrer`; steps 4, 8*
-- [ ] Placement algorithm implemented (or `sp_PlaceInMatrix`) — *`PlacementPolicy` + `PlacementPolicyTest` (10), `testPlacementFillsReferrerThenSpillsBreadthFirst`, `testSamePersonIsNeverPlacedInSuccessivePositions`; `placement_tree.txt`*
 - [ ] `contribution_payment` row on create — *`testCreate…PersistsEverything`, `testApiCreateMatchesSpCreateBoardContribution`*
 - [ ] `personal_identity.TotalContributed` updated — *same; replay does not double it (`testIdempotentReplay…`)*
-- [ ] `audit_log` `BC_CREATED` — *`testCreate…` (+ `BC_PLACED` on placement); `placement_tree.txt`*
-- [ ] Tests: unverified blocked, create OK, referral side-effects, idempotency — *`evidence/phase3/phpunit.txt`*
+- [ ] `audit_log` `BC_CREATED` — *`testCreate…`; `placement_tree.txt` audit counts*
+
+**Domain Rules addendum (updated prompt)**
+
+- [ ] Fields: `ReferralCode` (unique), `ReferredByBcId`, `PlacementParentBcId`, `HasReferred` (+ `PlacementSponsorBcId`, `placement_log`) — *migration `0034_placement_sponsor_and_log.sql`; PHASE3_NOTES §8.2*
+- [ ] `ReferralService.resolveSponsor`: valid code → sponsor; **no code → auto-assign** (deterministic BFS from configured entry / oldest root); **invalid code → 400** — *`src/Application/Board/ReferralService.php`; `PlacementDomainTest::testJoinWithoutReferral…` (2), `testInvalidOrInactiveReferralCodeIs400AndNothingIsWritten`; HTTP steps 7b, 13*
+- [ ] `PlacementService.place`: direct child if sponsor has < 2, else BFS spillover; never a 3rd direct child; atomic; no duplicate placement — *`src/Application/Board/PlacementService.php`; `testJoinWithReferralWhenSponsorIsFullSpillsOverBreadthFirst`, `testIdempotentJoinDoesNotDoublePlace`, `testNoNodeEverHasMoreThanTwoChildren…`; `placement_tree.txt` invariants*
+- [ ] Contribution gate: BC only ACTIVE/placed after payment SUCCESS (`markPaid()` test helper; production path goes through `ContributionGate`) — *`ContributionGate`, `DeclaredPaymentGate`, `tests/Support/MarkPaidContributionGate.php`; `testUnpaidMemberCannotGetAnActivePlacedBc`, `testPlacementServiceRefusesAnUnpaidBc`*
+- [ ] Join flow API: optional `ReferralCode` → pay → create BC + place — *`POST /api/v1/board-contributions`; OpenAPI description + `BcCreateBadRequest`*
+- [ ] `audit_log`: `PLACEMENT`, `REFERRAL_ASSIGNED`, `SPILLOVER` — *`PlacementDomainTest` (all); `placement_tree.txt`: `{"BC_CREATED":8,"PLACEMENT":8,"REFERRAL_ASSIGNED":7,"SPILLOVER":5}`*
+- [ ] Spillover parent never gets `HasReferred`; `PlacementParent` may differ from `ReferredBy` — *`testJoinWithReferralWhenSponsorIsFullSpillsOverBreadthFirst`; tree `ref=` vs `parent=`*
+- [ ] Spillover and auto-assign documented in code comments — *`PlacementPolicy`, `PlacementService`, `ReferralService` docblocks; PHASE3_NOTES §3, §8*
+- [ ] Tests: unverified blocked, create OK, referral side-effects, idempotency, referral-with-room, spillover, auto-assign, no >2 children — *`evidence/phase3/phpunit.txt`*
 
 ### Evidence
 
 | Item | Link / path | Notes |
 |------|-------------|-------|
-| Test run output | `evidence/phase3/phpunit.txt` | `OK (135 tests, 2738 assertions)`, PHPUnit-11-style warning handling, test DB self-provisioned from scratch |
-| Sample BC create response | `evidence/phase3/http_transcript.txt` | 12 steps over real HTTP, all PASS (create, replay, 409, 403, 422, status, list, 404) |
-| Placement notes (algorithm doc) | `backend/PHASE3_NOTES.md` §3, `evidence/phase3/placement_tree.txt` | BFS spill tree of 7 BCs with TotalPartnersUnder; 6 referral_event rows |
-| OpenAPI fragment | `backend/openapi/fragments/board-contributions.yaml`, `evidence/phase3/openapi_validation.txt` | OpenAPI 3.1 valid; route ↔ fragment test covers all 11 routes |
+| Test run output (dev machine) | `evidence/phase3/phpunit.txt` | **`OK (248 tests, 8252 assertions)`**, full suite incl. Phases 1–9, PHP 8.2.9 / PHPUnit 11.5.58, test DB rebuilt from scratch with 0001–0034 |
+| Phase 3 test list | `evidence/phase3/phpunit_phase3_testdox.txt` | `BoardContributionApiTest` (20), `PlacementDomainTest` (9), `PlacementPolicyTest` (10) |
+| Sample BC create response + join flow | `evidence/phase3/http_transcript.txt` | 16 checks over real HTTP (`php -S`) + 5 DB invariants, all PASS: create, replay, 409, 403, 422, **400 invalid code**, status, list, 404, **auto-assign** |
+| Placement tree + invariants | `evidence/phase3/placement_tree.txt` | ROOT → referrals → BFS spillover → auto-assigned BC; `ref=` vs `parent=`; 5 DB-wide invariants all 0 |
+| Placement notes (algorithm doc) | `backend/PHASE3_NOTES.md` §3, §8 | Search order, auto-assign entry, field roles, invariants, effects on Phases 4/5 |
+| OpenAPI | `backend/openapi/openapi.yaml` (`boardContributionCreate`, `BcCreateBadRequest`) | Validated by `OpenApiContractTest` in the full suite |
 
 ### Notes / blockers
 
-- **Gate order:** Phases 0, 1 and 2 are not `PASSED` yet; Phase 3 builds on all three. Your machine's Phase 2 HTTP evidence (2026-12-02 22:46Z) passed 17/17 with emails `SENT`.
-- **Decide before relying on Phase 3** (PHASE3_NOTES §6):
-  - **Q15:** payment is self-declared. The PRD procedure marks it CONFIRMED immediately and no PRD defines who verifies it. This is the main financial risk.
-  - **Q13:** a BC created without a referral code becomes its own root. No PRD says where these should go.
-  - **Q14:** how "successive positions" (REQ-BC-004) is interpreted.
-- **Additive migrations:** 0027 `idempotency_key`, 0028 index on `contribution_payment(PaymentMethod, PaymentReference)`. Run `php bin/db.php migrate` on the dev DB.
+- **Gate order:** Phases 0, 1 and 2 are not `PASSED` yet; Phase 3 builds on all three.
+- **Evidence DB:** the HTTP evidence was produced against a throw-away database `digital_adashe_phase3_evidence` (fresh migrate 0001–0034 + seed, Phase 1 verify 35/35), so the dev DB `digital_adashe` was **not** migrated. Run `php bin/db.php migrate` on it when you take this change.
+- **Behaviour changes from the addendum** (PHASE3_NOTES §8.5):
+  - A BC created **without** a referral code is now auto-assigned under the entry node (was: a new root). Resolves **Q13**.
+  - An unknown / malformed / non-ACTIVE referral code returns **400** `VALIDATION_ERROR` (was 422). Own code stays 422.
+  - Audit `BC_PLACED` is replaced by `PLACEMENT` + `REFERRAL_ASSIGNED` + `SPILLOVER`.
+  - Phase 4 progression now also runs for auto-assigned BCs. Phases 4–7/9 tests stay green.
+  - In the shared test DB the Phase 4 T4 root is now auto-assigned into an existing tree, so each placement also re-evaluates those ancestors: T4 "progression of the 512 network" went from 5.1 s to 32.1 s (`backend/tests/REPORT.md`, still under the 60 s NFR-PERF-002). Worth watching in Phase 9 load tests.
+- **Still open:** **Q15** (payment is self-declared). The flow now goes through `ContributionGate`; only the production gate (`DeclaredPaymentGate`) trusts the declaration until the Pay-In phase 3B. New **Q18–Q20** in PHASE3_NOTES §8.6 (which tree auto-assign fills after the oldest root reinserts; non-ACTIVE parents; scale of the BFS).
+- **Not in Phase 3** (Domain Rules §10.1): matrix split / "next open matrix" (Phase 4), CommissionService + `CommissionFallbackPolicy` (Phase 4/5), admin config for reject-vs-offer-auto-assign (Phase 5).
+- **Additive migrations:** 0027 `idempotency_key`, 0028 payment-reference index, **0034** `PlacementSponsorBcId`, `PlacementParentBcId` (virtual = `UplineBcId`), `placement_log`, setting `PLACEMENT_ENTRY_BC_UUID` = `AUTO`.
 - **Create + place:** one PHP transaction with the same effects as `sp_CreateBoardContribution` (parity-tested). The procedures commit internally, so chaining them is not atomic.
-- **Matrices:** `MatrixId` / `PositionInMatrix` / `board_matrix` are left for Phase 4 (board instances and splits). This corrects the Phase 1 note.
 
 ---
 

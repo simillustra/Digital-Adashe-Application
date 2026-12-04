@@ -65,7 +65,8 @@ final class BoardContributionApiTest extends ApiTestCase
 
         $bc = $this->row('SELECT * FROM board_contribution WHERE Uuid = ?', [$d['Uuid']]);
         $this->assertSame('5000.00', $bc['ContributionAmount']);
-        $this->assertNull($bc['UplineBcId']);              // no referrer -> new root (PHASE3_NOTES Q13)
+        // No referral code -> auto-assigned under the entry node (Domain Rules §4.2), but it is NOT a referral.
+        $this->assertNull($bc['ReferredByBcId']);
         $this->assertSame('0', (string) $bc['HasReferred']);
         $this->assertNotNull($bc['ContributionReceivedAt']);
 
@@ -113,13 +114,17 @@ final class BoardContributionApiTest extends ApiTestCase
             [[], 'PaymentMethod'],
             [['PaymentMethod' => 'BANK_TRANSFER'], 'PaymentReference'],        // required for transfers
             [['PaymentMethod' => 'CASH', 'PaymentReference' => '<script>'], 'PaymentReference'],
-            [['PaymentMethod' => 'CASH', 'ReferralCode' => 'bad code!'], 'ReferralCode'],
+            [['PaymentMethod' => 'CASH', 'ReferralCode' => 123], 'ReferralCode'],            // not a string
         ];
         foreach ($cases as [$body, $field]) {
             $r = $this->createBc($m['token'], $body);
             $this->assertSame(422, $r['status'], json_encode($body));
             $this->assertArrayHasKey($field, $r['json']['error']['details'], json_encode($body));
         }
+        // A malformed referral code is an invalid code: 400 (Domain Rules §4.1), like an unknown one.
+        $bad = $this->createBc($m['token'], ['PaymentMethod' => 'CASH', 'ReferralCode' => 'bad code!']);
+        $this->assertSame(400, $bad['status']);
+        $this->assertArrayHasKey('ReferralCode', $bad['json']['error']['details']);
     }
 
     public function testIdempotencyKeyIsRequiredAndMustBeAUuid(): void
@@ -215,7 +220,7 @@ final class BoardContributionApiTest extends ApiTestCase
 
         $ev = $this->row('SELECT * FROM referral_event WHERE ReferrerBcId = ? AND ReferredBcId = ?', [$referrer['Id'], $child['Id']]);
         $this->assertSame(['1250.00', 0], [$ev['BonusAmount'], (int) $ev['BonusPaid']]);
-        $placed = $this->row("SELECT * FROM audit_log WHERE Action = 'BC_PLACED' AND EntityId = ?", [$child['Id']]);
+        $placed = $this->row("SELECT * FROM audit_log WHERE Action = 'PLACEMENT' AND EntityId = ?", [$child['Id']]);
         $this->assertSame('LEFT', json_decode($placed['NewValues'], true)['Side']);
 
         // The referrer's own GET shows the referral.
@@ -276,9 +281,11 @@ final class BoardContributionApiTest extends ApiTestCase
         $m = $this->verifiedMember();
         $own = $this->createBc($m['token'])['json']['data'];
 
+        // Invalid / inactive code -> 400 VALIDATION_ERROR (Domain Rules §4.1; API-First PRD §3.1), never a silent swap.
         $unknown = $this->createBc($m['token'], ['PaymentMethod' => 'CASH', 'ReferralCode' => 'ZZZZZZZZZZ']);
-        $this->assertSame(422, $unknown['status']);
+        $this->assertSame(400, $unknown['status']);
         $this->assertSame('VALIDATION_ERROR', $unknown['json']['error']['code']);
+        $this->assertArrayHasKey('ReferralCode', $unknown['json']['error']['details']);
 
         $self = $this->createBc($m['token'], ['PaymentMethod' => 'CASH', 'ReferralCode' => $own['ReferralCode']]);
         $this->assertSame(422, $self['status']);
@@ -288,8 +295,8 @@ final class BoardContributionApiTest extends ApiTestCase
         self::$pdo->prepare("UPDATE board_contribution SET Status = 'REINSERTED' WHERE Uuid = ?")->execute([$own['Uuid']]);
         $other = $this->verifiedMember();
         $inactive = $this->createBc($other['token'], ['PaymentMethod' => 'CASH', 'ReferralCode' => $own['ReferralCode']]);
-        $this->assertSame(422, $inactive['status']);
-        $this->assertSame('BUSINESS_RULE_VIOLATION', $inactive['json']['error']['code']);
+        $this->assertSame(400, $inactive['status']);
+        $this->assertSame('VALIDATION_ERROR', $inactive['json']['error']['code']);
     }
 
     // =========================================================== reads
@@ -314,7 +321,10 @@ final class BoardContributionApiTest extends ApiTestCase
         $d = $this->call('GET', '/api/v1/board-contributions/' . $bc['Uuid'], null, self::bearer($m['token']))['json']['data'];
         $this->assertSame(['Uuid', 'ReferralCode', 'CycleNumber', 'CurrentLevel', 'BoardName', 'Status', 'ContributionStatus',
             'HasReferred', 'ReferralBonusPaid', 'TotalPartnersUnder', 'Upline', 'LeftChild', 'RightChild', 'CreatedAt', 'ReinsertedFrom'], array_keys($d));
-        $this->assertSame([false, false, 0, null, null], [$d['HasReferred'], $d['ReferralBonusPaid'], $d['TotalPartnersUnder'], $d['Upline'], $d['ReinsertedFrom']]);
+        $this->assertSame([false, false, 0, null], [$d['HasReferred'], $d['ReferralBonusPaid'], $d['TotalPartnersUnder'], $d['ReinsertedFrom']]);
+        // Auto-assigned (no code): the Upline is the tree parent the placement engine chose.
+        $upline = $this->scalar('SELECT p.Uuid FROM board_contribution b LEFT JOIN board_contribution p ON p.Id = b.UplineBcId WHERE b.Uuid = ?', [$bc['Uuid']]);
+        $this->assertSame($upline === null ? null : $upline, $d['Upline']['Uuid'] ?? null);
     }
 
     public function testStatusReturnsContributionAndReinsertionStatus(): void
@@ -392,7 +402,8 @@ final class BoardContributionApiTest extends ApiTestCase
         $st->closeCursor();
         $spId = (int) $this->scalar('SELECT @bc');
 
-        $cols = 'CycleNumber, CurrentLevel, BoardName, ContributionAmount, ContributionStatus, Status, HasReferred, ReferralBonusPaid, TotalPartnersUnder, UplineBcId, (ContributionReceivedAt IS NOT NULL) AS Received';
+        // UplineBcId is left out: the procedure only creates (sp_PlaceInMatrix is separate), the API also places.
+        $cols = 'CycleNumber, CurrentLevel, BoardName, ContributionAmount, ContributionStatus, Status, HasReferred, ReferralBonusPaid, ReferredByBcId, TotalPartnersUnder, (ContributionReceivedAt IS NOT NULL) AS Received';
         $api = $this->row("SELECT $cols FROM board_contribution WHERE Uuid = ?", [$apiUuid]);
         $sp = $this->row("SELECT $cols FROM board_contribution WHERE Id = ?", [$spId]);
         $this->assertSame($sp, $api);

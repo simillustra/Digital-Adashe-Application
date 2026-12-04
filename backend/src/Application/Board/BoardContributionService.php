@@ -4,7 +4,6 @@ declare(strict_types=1);
 namespace Adashe\Application\Board;
 
 use Adashe\Application\Auth\AuthContext;
-use Adashe\Domain\Board\PlacementPolicy;
 use Adashe\Domain\Board\ReferralCodeGenerator;
 use Adashe\Http\Exception\ApiException;
 use Adashe\Infrastructure\Clock\DbTime;
@@ -22,13 +21,17 @@ use Throwable;
 /**
  * Phase 3 — Board Contribution create / read (Detailed Endpoints PRD §3–§4).
  *
- * POST create runs as ONE transaction with the same effects as the PRD
- * procedure sp_CreateBoardContribution (§5.2) plus placement (REQ-BC-003/004):
- *   KYC VERIFIED (else 403) -> BC (L1 / Bronze-3, 5000.00, RECEIVED, ACTIVE)
- *   -> contribution_payment CONFIRMED -> referrer HasReferred=1 + referral_event
+ * POST create is the join flow (Domain Rules §3) and runs as ONE transaction with the
+ * same effects as the PRD procedure sp_CreateBoardContribution (§5.2) plus placement:
+ *   KYC VERIFIED (else 403)
+ *   -> ReferralService::resolveSponsor (valid code = REFERRAL, invalid = 400, none = AUTO_ASSIGN)
+ *   -> ContributionGate::assertPaid (no SUCCESS -> nothing is written)
+ *   -> BC (L1 / Bronze-3, 5000.00, RECEIVED, ACTIVE) -> contribution_payment CONFIRMED
+ *   -> REFERRAL only: referrer HasReferred=1 + referral_event
  *   -> personal_identity.TotalContributed += 5000 -> audit BC_CREATED
- *   -> placement under the referrer (BFS spill) + TotalPartnersUnder on every
- *      ancestor -> audit BC_PLACED -> bc.created email (API-First PRD §2.6)
+ *   -> PlacementService::place (direct child or BFS spillover; TotalPartnersUnder on every
+ *      ancestor; placement_log; audit REFERRAL_ASSIGNED / PLACEMENT / SPILLOVER)
+ *   -> bc.created email (API-First PRD §2.6)
  * The stored procedures each COMMIT internally, so chaining them could leave a
  * created-but-unplaced BC; doing it here keeps create + place atomic.
  */
@@ -48,8 +51,18 @@ final class BoardContributionService
         private readonly ClockInterface $clock,
         private readonly ReferralCodeGenerator $codes = new ReferralCodeGenerator(),
         private readonly ?QueueInterface $queue = null,   // Phase 4: progression after placement
+        ?ReferralService $referrals = null,
+        ?PlacementService $placement = null,
+        ?ContributionGate $gate = null,
     ) {
+        $this->referrals = $referrals ?? new ReferralService($bcs);
+        $this->placement = $placement ?? new PlacementService($bcs, $audit);
+        $this->gate = $gate ?? new DeclaredPaymentGate($bcs);
     }
+
+    private readonly ReferralService $referrals;
+    private readonly PlacementService $placement;
+    private readonly ContributionGate $gate;
 
     // ================================================================ create
 
@@ -67,13 +80,12 @@ final class BoardContributionService
         $requestHash = hash('sha256', json_encode(['POST', self::CREATE_PATH, $in], JSON_THROW_ON_ERROR));
 
         // Lock order: placement lock FIRST, then row locks -> no lock-order deadlocks.
-        $locked = false;
-        if ($in['ReferralCode'] !== null) {
-            $locked = $this->bcs->acquirePlacementLock();
-            if (!$locked) {
-                throw new ApiException(503, 'SERVICE_UNAVAILABLE', 'Placement is busy. Please retry with the same Idempotency-Key.');
-            }
+        // Every create places the BC now (referral or auto-assign), so every create takes the lock.
+        $locked = $this->bcs->acquirePlacementLock();
+        if (!$locked) {
+            throw new ApiException(503, 'SERVICE_UNAVAILABLE', 'Placement is busy. Please retry with the same Idempotency-Key.');
         }
+        $placement = null;
         $this->pdo->beginTransaction();
         try {
             $now = DbTime::format($this->clock->now());
@@ -84,63 +96,37 @@ final class BoardContributionService
                 return $this->replay($auth->personalIdentityId, $key, $requestHash);
             }
 
-            // 2. KYC gate (REQ-API-BC-01).
+            // 2. KYC gate (REQ-API-BC-01; Domain Rules §2 step 2).
             $me = $this->lockIdentity($auth->personalIdentityId);
             if ($me['KycStatus'] !== 'VERIFIED') {
                 throw ApiException::forbidden('KYC verification is required before creating a Board Contribution.');
             }
 
-            // 3. Optional referrer.
-            $referrer = null;
-            if ($in['ReferralCode'] !== null) {
-                $referrer = $this->bcs->findByReferralCodeForUpdate($in['ReferralCode']);
-                if ($referrer === null) {
-                    throw ApiException::validation(['ReferralCode' => ['The referral code does not exist.']]);
-                }
-                if ((int) $referrer['PersonalIdentityId'] === $auth->personalIdentityId) {
-                    throw self::rule('You cannot use your own referral code.', ['ReferralCode' => ['Self-referral is not allowed.']]);
-                }
-                if ($referrer['Status'] !== 'ACTIVE') {
-                    throw self::rule('This referral code is no longer active.', ['ReferralCode' => ['The referring Board Contribution is not ACTIVE.']]);
-                }
-            }
+            // 3. Sponsor: referral code (400 if invalid/inactive) or automatic assignment (Domain Rules §4).
+            $decision = $this->referrals->resolveSponsor($in['ReferralCode'], $auth->personalIdentityId);
 
-            // 4. One bank transfer cannot fund two Board Contributions.
-            if ($in['PaymentMethod'] === 'BANK_TRANSFER' && $this->bcs->bankReferenceAlreadyUsed((string) $in['PaymentReference'])) {
-                throw ApiException::conflict(['PaymentReference' => ['This payment reference has already been used.']],
-                    'This payment reference has already been used.');
-            }
+            // 4. Payment gate: nothing is created or placed unless the payment is SUCCESS (Domain Rules §2).
+            $this->gate->assertPaid($auth->personalIdentityId, $in['PaymentMethod'], $in['PaymentReference']);
 
             // 5. Create BC + payment + referral side-effects + totals.
+            //    Only a code the member typed is a referral: auto-assign never sets ReferredByBcId / HasReferred.
+            $referredBy = $decision->referredByBcId();
             $uuid = Random::uuid();
             $code = $this->newReferralCode();
-            $bcId = $this->bcs->insert($uuid, $auth->personalIdentityId, $code, $referrer === null ? null : (int) $referrer['Id'], $now);
+            $bcId = $this->bcs->insert($uuid, $auth->personalIdentityId, $code, $referredBy, $now);
             $this->bcs->insertPayment(Random::uuid(), $bcId, $auth->personalIdentityId, $in['PaymentMethod'], $in['PaymentReference'], $now);
-            if ($referrer !== null) {
-                $this->bcs->markReferrerAndRecordEvent((int) $referrer['Id'], $bcId, $now);
+            if ($referredBy !== null) {
+                $this->bcs->markReferrerAndRecordEvent($referredBy, $bcId, $now);
             }
             $this->bcs->addToTotalContributed($auth->personalIdentityId, $now);
             $this->audit->log('MEMBER', $auth->personalIdentityId, 'BC_CREATED', 'board_contribution', $bcId, null, [
-                'ReferredByBcId' => $referrer === null ? null : (int) $referrer['Id'],
+                'ReferredByBcId' => $referredBy,
                 'PaymentMethod' => $in['PaymentMethod'],
                 'ContributionAmount' => self::CONTRIBUTION_AMOUNT,
             ], $ip, $userAgent);
 
-            // 6. Placement (REQ-BC-003 / REQ-BC-004). No referrer -> new root (PHASE3_NOTES Q13).
-            if ($referrer !== null) {
-                $slot = (new PlacementPolicy($this->bcs))->findSlot((int) $referrer['Id'], $auth->personalIdentityId);
-                if ($slot === null) {
-                    throw self::rule('No eligible placement slot under this referral code.', []);
-                }
-                if (!$this->bcs->claimChildSlot($slot->parentId, $slot->side, $bcId, $now)) {
-                    throw new ApiException(503, 'SERVICE_UNAVAILABLE', 'Placement conflict. Please retry with the same Idempotency-Key.');
-                }
-                $this->bcs->incrementPartnersUnder($this->bcs->ancestorIds($bcId), $now);
-                $this->audit->log('SYSTEM', null, 'BC_PLACED', 'board_contribution', $bcId, null, [
-                    'UplineBcId' => $slot->parentId, 'Side' => $slot->side,
-                    'ReferrerBcId' => (int) $referrer['Id'], 'DepthBelowReferrer' => $slot->depthBelowReferrer,
-                ], $ip, $userAgent);
-            }
+            // 6. Placement: direct child of the sponsor, or breadth-first spillover (Domain Rules §5.1).
+            $placement = $this->placement->place($bcId, $auth->personalIdentityId, $decision, $now, $ip, $userAgent);
 
             // 7. Response (stored verbatim for idempotent replay).
             $created = $this->bcs->findByUuid($uuid);
@@ -191,7 +177,7 @@ final class BoardContributionService
         // 9. Phase 4: every ancestor gained a partner -> progression engine (background job).
         //    Pushed only after the BC is committed and the placement lock is released; a job failure
         //    is logged by the queue runner and never turns this committed 201 into an error.
-        if ($referrer !== null && $this->queue !== null) {
+        if ($placement?->placementParentBcId !== null && $this->queue !== null) {
             $this->queue->push(new BoardProgressionJob($bcId));
         }
         return ['status' => 201, 'body' => $body, 'replayed' => false];
@@ -322,9 +308,10 @@ final class BoardContributionService
             $errors['ReferralCode'] = ['The ReferralCode must be a string.'];
             $code = null;
         }
+        // A code in the wrong format is simply an invalid code: ReferralService rejects it with 400.
         $code = $code === null || trim($code) === '' ? null : ReferralCodeGenerator::normalise($code);
-        if ($code !== null && !preg_match('/^[A-Z0-9]{6,20}$/', $code)) {
-            $errors['ReferralCode'] = ['The ReferralCode format is invalid.'];
+        if ($code !== null && mb_strlen($code) > 100) {
+            $code = mb_substr($code, 0, 100);   // bounded lookup; still matches nothing
         }
 
         if ($errors !== []) {

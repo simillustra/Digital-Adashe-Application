@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Adashe\Infrastructure\Persistence;
 
+use Adashe\Domain\Board\PlacementResult;
 use Adashe\Domain\Board\TreeNode;
 use Adashe\Domain\Board\TreeReader;
 use PDO;
@@ -77,6 +78,79 @@ final class BoardContributionRepository implements TreeReader
             $this->pdo->prepare("UPDATE board_contribution SET TotalPartnersUnder = TotalPartnersUnder + 1, UpdatedAt = ? WHERE Id IN ($in)")
                 ->execute([$now, ...$chunk]);
         }
+    }
+
+    /** Placed already = has a tree parent, or was logged as placed (also as a ROOT). */
+    public function isPlaced(int $bcId): bool
+    {
+        $q = $this->pdo->prepare(
+            'SELECT (SELECT UplineBcId FROM board_contribution WHERE Id = ?) IS NOT NULL
+                 OR EXISTS (SELECT 1 FROM placement_log WHERE BoardContributionId = ?)'
+        );
+        $q->execute([$bcId, $bcId]);
+        return (bool) $q->fetchColumn();
+    }
+
+    /** Payment gate at the data level: the BC has a CONFIRMED contribution payment. */
+    public function hasConfirmedPayment(int $bcId): bool
+    {
+        $q = $this->pdo->prepare("SELECT 1 FROM contribution_payment WHERE BoardContributionId = ? AND Status = 'CONFIRMED' LIMIT 1");
+        $q->execute([$bcId]);
+        return (bool) $q->fetchColumn();
+    }
+
+    /** Direct children by the tree-parent pointer (independent of the Left/Right columns). */
+    public function directChildCount(int $bcId): int
+    {
+        $q = $this->pdo->prepare('SELECT COUNT(*) FROM board_contribution WHERE UplineBcId = ? AND DeletedAt IS NULL');
+        $q->execute([$bcId]);
+        return (int) $q->fetchColumn();
+    }
+
+    public function setPlacementSponsor(int $bcId, int $sponsorBcId, string $now): void
+    {
+        $this->pdo->prepare('UPDATE board_contribution SET PlacementSponsorBcId = ?, UpdatedAt = ? WHERE Id = ?')
+            ->execute([$sponsorBcId, $now, $bcId]);
+    }
+
+    public function insertPlacementLog(PlacementResult $r, string $now): void
+    {
+        $this->pdo->prepare(
+            'INSERT INTO placement_log (BoardContributionId, Mode, SponsorBcId, ReferredByBcId, PlacementParentBcId, Side,
+                 DepthBelowSponsor, IsSpillover, CreatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )->execute([$r->boardContributionId, $r->decision->mode, $r->decision->sponsorBcId, $r->decision->referredByBcId(),
+            $r->placementParentBcId, $r->side, $r->depthBelowSponsor, $r->isSpillover() ? 1 : 0, $now]);
+    }
+
+    /**
+     * Where auto-assignment (no referral code) may start, in the order to try (Domain Rules §4.2):
+     *   1. system_setting PLACEMENT_ENTRY_BC_UUID, when it is the Uuid of an ACTIVE BC ('AUTO' = not set);
+     *   2. every ACTIVE root BC (no tree parent), oldest first (CreatedAt, then Id), so the result is stable.
+     * @return list<int>
+     */
+    public function autoAssignEntryCandidates(): array
+    {
+        $out = [];
+        $q = $this->pdo->query("SELECT SettingValue FROM system_setting WHERE SettingKey = 'PLACEMENT_ENTRY_BC_UUID'");
+        $configured = strtolower(trim((string) ($q->fetchColumn() ?: '')));
+        if ($configured !== '' && $configured !== 'auto') {
+            $e = $this->pdo->prepare("SELECT Id FROM board_contribution WHERE Uuid = ? AND Status = 'ACTIVE' AND DeletedAt IS NULL");
+            $e->execute([$configured]);
+            if (($id = $e->fetchColumn()) !== false) {
+                $out[] = (int) $id;
+            }
+        }
+        $roots = $this->pdo->query(
+            "SELECT Id FROM board_contribution
+              WHERE UplineBcId IS NULL AND Status = 'ACTIVE' AND DeletedAt IS NULL
+              ORDER BY CreatedAt ASC, Id ASC"
+        )->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($roots as $id) {
+            if (!in_array((int) $id, $out, true)) {
+                $out[] = (int) $id;
+            }
+        }
+        return $out;
     }
 
     // -------------------------------------------------------------- writes

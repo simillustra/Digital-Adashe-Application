@@ -75,7 +75,7 @@ final class SchemaReviewTest extends ApiTestCase
         $applied = self::$pdo->query('SELECT Migration FROM schema_migration ORDER BY Migration')->fetchAll(\PDO::FETCH_COLUMN);
         $applied = array_map(fn($m) => str_ends_with($m, '.sql') ? $m : "$m.sql", $applied);
         $this->assertSame($files, $applied);
-        $this->assertSame('0033_money_uniqueness_guards.sql', end($files));
+        $this->assertSame('0034_placement_sponsor_and_log.sql', end($files));
         Phase9Evidence::record(self::SUITE, 'Migrations', ['files' => count($files), 'applied' => count($applied), 'latest' => end($files)]);
     }
 

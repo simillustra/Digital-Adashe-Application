@@ -18,6 +18,7 @@ use Adashe\Application\Auth\AuthContext;
 use Adashe\Application\Auth\AuthService;
 use Adashe\Application\Auth\AuthValidator;
 use Adashe\Application\Board\BoardContributionService;
+use Adashe\Application\Board\DeclaredPaymentGate;
 use Adashe\Application\Board\BoardProgressionJob;
 use Adashe\Application\Member\MemberBenefitService;
 use Adashe\Application\Member\MemberReadService;
@@ -86,7 +87,8 @@ final class Application implements RequestHandlerInterface
 
     /**
      * @param array{pdo?:PDO,clock?:ClockInterface,mail_transport?:Closure,queue?:'sync'|'deferred',
-     *              rate_limiter?:RateLimiterInterface,error_logger?:Closure,adapters?:list<\Adashe\Notifications\NotificationAdapterInterface>} $overrides
+     *              rate_limiter?:RateLimiterInterface,error_logger?:Closure,adapters?:list<\Adashe\Notifications\NotificationAdapterInterface>,
+     *              contribution_gate?:\Adashe\Application\Board\ContributionGate} $overrides
      */
     public function __construct(private readonly Config $config, array $overrides = [])
     {
@@ -162,7 +164,9 @@ final class Application implements RequestHandlerInterface
         $controller = new AuthController($auth, $responder);
         $bcController = new BoardContributionController(
             new BoardContributionService($pdo, $bcRepository, new IdempotencyRepository($pdo), $audit, $notifier, $clock,
-                queue: $this->queue),
+                queue: $this->queue,
+                // Payment gate (Domain Rules §2): DeclaredPaymentGate until the Pay-In phase; tests may inject one.
+                gate: $overrides['contribution_gate'] ?? new DeclaredPaymentGate($bcRepository)),
             $responder,
         );
 

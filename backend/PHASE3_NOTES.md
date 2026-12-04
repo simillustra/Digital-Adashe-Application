@@ -1,6 +1,11 @@
 # Phase 3 — Board Contribution + Placement: algorithm, decisions, open questions
 
+> **Updated 2026-12-04 for the Domain Rules addendum v1.0** (`docs/Digital_Adashe_Domain_Rules_Boards_Referral_Placement.docx`,
+> prompt `AI_PROMPTS/PHASE_03_Domain_Placement_Referral.md`). What changed is in **§8**; §2–§6 are corrected where
+> the addendum overrides them (auto-assign, 400 for an invalid code, payment gate, new audit actions).
+
 Sources:
+- Domain Rules addendum v1.0 §2–§6, §8–§10 (boards, referral, placement)
 - Detailed Endpoints PRD v1.1 §1.1 (Idempotency-Key), §3 (`/me/board-contributions`), §4 (board-contributions)
 - Backend API-First PRD §2.6 (`bc.created`), §3 and REQ-API-BC-01/02
 - Database Schema PRD §2, §3.2 and §5.2 / §5.6
@@ -23,14 +28,14 @@ All four routes are authenticated and rate-limited to 120/min per member.
 
 1. **Idempotency.** Reserve `(member, key)` in `idempotency_key`. A concurrent duplicate blocks on the unique index, then replays the result.
 2. **KYC.** Lock the member's `personal_identity` row and require `KycStatus = VERIFIED` (REQ-API-BC-01).
-3. **Referral code (optional).** It must exist (else 422), must not be the member's own (422), and the referrer BC must be ACTIVE (422).
-4. **Bank reference.** A `BANK_TRANSFER` reference already used by a non-FAILED payment → 409 (D3).
+3. **Sponsor** (`ReferralService::resolveSponsor`). A code must exist and its BC must be ACTIVE (else **400** `VALIDATION_ERROR`), and must not be the member's own (422). No code → automatic assignment (§8).
+4. **Payment gate** (`ContributionGate::assertPaid`). Nothing is written unless the payment is SUCCESS. Today's gate (`DeclaredPaymentGate`) also refuses a `BANK_TRANSFER` reference already used by a non-FAILED payment → 409 (D3).
 5. **Insert the BC:** L1 / Bronze-3, 5000.00, `ContributionStatus = RECEIVED`, `Status = ACTIVE`, with a new unique 10-character `ReferralCode`.
 6. **Payment.** Insert a `contribution_payment` row (5000.00, CONFIRMED).
 7. **Referral side effects.** Referrer `HasReferred = 1`, plus a `referral_event` row (1250.00, `BonusPaid = 0`).
 8. **Totals.** `personal_identity.TotalContributed += 5000.00`.
 9. **Audit** `BC_CREATED` (MEMBER actor, IP, User-Agent).
-10. **Placement** (§3). Fill the slot, add +1 to `TotalPartnersUnder` on every ancestor, then **audit** `BC_PLACED`.
+10. **Placement** (`PlacementService::place`, §3). Fill the slot, add +1 to `TotalPartnersUnder` on every ancestor, set `PlacementSponsorBcId`, write `placement_log`, then **audit** `REFERRAL_ASSIGNED`, `PLACEMENT` and (if the parent is not the sponsor) `SPILLOVER`.
 11. **Store the response** for replay, then queue the **`bc.created`** email (if the member has an email).
 
 Steps 5–9 have exactly the effects of the PRD procedure `sp_CreateBoardContribution`. A test (`testApiCreateMatchesSpCreateBoardContribution`) compares the rows both paths write.
@@ -64,11 +69,11 @@ return none  → 422 BUSINESS_RULE_VIOLATION "No eligible placement slot"
 - **"Otherwise spill to the leftmost open slot, breadth-first"** comes from the following levels, scanned left to right with LEFT before RIGHT. The search never leaves the referrer's subtree.
 - **REQ-BC-004** ("a different person's contribution must intervene") is read as rules (a) + (b): see Q14.
   - Example: R has one child (person X). X joins again with R's code. Under X would be (a) and beside X would be (b), so there is no slot → 422, until someone else fills R's other slot.
-- **No referral code:** the BC becomes a **root** with no upline. This is the behaviour of `sp_PlaceInMatrix(new, NULL)` in the Schema PRD. See Q13.
+- **No referral code:** automatic assignment (Domain Rules §4.2, see §8). The same search runs from the entry node instead of a referrer. Only the very first BC (or a BC that fits in no tree because of the same-person rule) becomes a root. *(Until 2026-12-04 every code-less BC became a root; that was Q13.)*
 - **Writing the slot:** `UPDATE … SET LeftChildBcId = ? WHERE Id = ? AND LeftChildBcId IS NULL`, so the slot is only taken if it is still empty. Then `UplineBcId` is set on the new BC.
 - **TotalPartnersUnder:** +1 on every ancestor, found with a recursive CTE. It counts **all** descendants in the tree (Q16).
 - **Concurrency:** placements are serialised with a MySQL named lock (`GET_LOCK('adashe.bc_placement')`), taken **before** any row lock so lock ordering cannot deadlock.
-  - Creates without a referral code don't need it.
+  - Every create takes it now, because every create places.
   - If the lock is busy for 10 s → 503: retry with the same key.
 - **Cost:** one query per tree level. A complete tree of 1,023 BCs needs 11 queries (unit-tested).
 - **Not done in Phase 3:** `MatrixId`, `PositionInMatrix` and `board_matrix` rows. Board instances (Bronze 2×2 … Platinum 16×16), board completion and splitting are progression, i.e. Phase 4 (REQ-BP-003). This corrects the Phase 1 note, which said Phase 3.
@@ -93,7 +98,7 @@ return none  → 422 BUSINESS_RULE_VIOLATION "No eligible placement slot"
 | D3 | A `BANK_TRANSFER` reference already used by a non-FAILED payment → 409 | One bank transfer must not fund two contributions. Not UNIQUE in the DB: CASH references are free text |
 | D4 | Self-referral → 422 `BUSINESS_RULE_VIOLATION` | The bonus is for a member "who refers at least one **person**" (Proposal §4.2). Using your own code would earn your own BC the ₦1,250 at L2 |
 | D5 | Referrer BC must be `ACTIVE` → else 422 | A REINSERTED/CYCLED_OUT BC has left the tree; at L9 its children become independent roots (REQ-RI-005) |
-| D6 | Unknown referral code → 422 `VALIDATION_ERROR` (not 404) | It is a bad input field, not a missing resource |
+| D6 | Unknown, malformed or non-ACTIVE referral code → **400** `VALIDATION_ERROR` (not 404, not a silent re-assignment) | Domain Rules §4.1 + the updated Phase 3 prompt ("Invalid code → 400"); API-First PRD §3.1 maps 400 to `VALIDATION_ERROR`. *Was 422 before 2026-12-04* |
 | D7 | Another member's BC → 404, not 403 | Prevents probing which BC ids exist |
 | D8 | Referral codes: CSPRNG, 10 characters from `A–Z 2–9` without 0/O/1/I/L | PRD examples are 10 characters. Codes are read aloud and typed; the PRD procedure's `UUID()`-based codes are time-ordered and guessable |
 | D9 | Body fields `ContributionAmount`, `CurrentLevel`, `HasReferred`… are ignored | Mass-assignment safety (tested) |
@@ -105,8 +110,8 @@ New migrations (additive): **0027** `idempotency_key`; **0028** index `contribut
 
 | # | Phase | Question |
 |---|---|---|
-| **Q15** | **now / 5** | **Payment is self-declared.** The PRDs say "payment must be confirmed", but no PRD defines who confirms it. The API follows `sp_CreateBoardContribution`, which marks the payment `CONFIRMED` and the BC `ACTIVE` at once, based only on the member's own `PaymentMethod` / `PaymentReference`. AI-Native REQ-BC-001 mentions "manual confirmation or bank-transfer webhook". Should BCs start as `PENDING_PAYMENT` until a Treasurer confirms them (an admin endpoint in Phase 5), or does a webhook verify the transfer? **This is the biggest financial risk in the current design.** |
-| **Q13** | **now / 4** | **Where do BCs without a referral code go?** Today: a new root (as the PRD procedure does). Then they only grow if their owner refers people, so organic members may never progress. Alternatives: a cooperative-owned root with global breadth-first spill, or spill under the oldest open tree. Business decision needed. |
+| **Q15** | **3B** | **Payment is self-declared** *(narrowed 2026-12-04: the create flow now goes through a `ContributionGate`; only the production gate, `DeclaredPaymentGate`, still trusts the declaration until the Pay-In phase 3B plugs in the payment service)*. The PRDs say "payment must be confirmed", but no PRD defines who confirms it. The API follows `sp_CreateBoardContribution`, which marks the payment `CONFIRMED` and the BC `ACTIVE` at once, based only on the member's own `PaymentMethod` / `PaymentReference`. AI-Native REQ-BC-001 mentions "manual confirmation or bank-transfer webhook". Should BCs start as `PENDING_PAYMENT` until a Treasurer confirms them (an admin endpoint in Phase 5), or does a webhook verify the transfer? **This is the biggest financial risk in the current design.** |
+| ~~Q13~~ | resolved | **Resolved by Domain Rules §4.2 (2026-12-04): auto-assign breadth-first from the entry node.** Original question: **Where do BCs without a referral code go?** Today: a new root (as the PRD procedure does). Then they only grow if their owner refers people, so organic members may never progress. Alternatives: a cooperative-owned root with global breadth-first spill, or spill under the oldest open tree. Business decision needed. |
 | Q14 | now | **REQ-BC-004 interpretation.** "Successive positions" is implemented as *never directly under and never beside (same parent) a BC of the same person*. Should it also cover level-order neighbours across different parents (e.g. the right child of one node and the left child of the next)? |
 | Q16 | 4 | `TotalPartnersUnder` counts **all** descendants in the binary tree. Phase 4 must confirm this is the count `fn_GetMinPartnersForLevel` (4, 8, 16 … 512) is compared with, or whether partners are counted per board instance. |
 | Q17 | 4 | `HasReferred` is set on the **specific BC whose code was used**, per the PRD procedure; eligibility "persists for the rest of that BC cycle" (REQ-BP-005). Confirm that a member's other BCs don't inherit it. |
@@ -125,3 +130,63 @@ New migrations (additive): **0027** `idempotency_key`; **0028** index `contribut
   - reads: 404 for others; status after L9 + reinsertion with the Phase 1 procedures; list pagination / filter / ownership
   - parity with `sp_CreateBoardContribution`
 - `AuthApiTest::testOpenApiFragmentsDocumentExactlyTheRegisteredRoutes` — every route is documented in an OpenAPI fragment and vice versa (11 routes).
+
+
+## 8. Domain Rules addendum v1.0 (2026-12-04)
+
+The updated Phase 3 prompt and the addendum add four things. All are backend-only; clients never compute placement.
+
+### 8.1 Code map
+
+| Domain Rules §8.1 | Code |
+|---|---|
+| `ReferralService.resolveSponsor(optionalCode) → SponsorDecision` | `src/Application/Board/ReferralService.php`, `src/Domain/Board/SponsorDecision.php` |
+| `PlacementService.place(newBcId, sponsorDecision) → PlacementResult` | `src/Application/Board/PlacementService.php`, `src/Domain/Board/PlacementResult.php`; search order in `src/Domain/Board/PlacementPolicy.php` |
+| `ContributionGate.assertPaid(identityId)` before place | `src/Application/Board/ContributionGate.php`; production `DeclaredPaymentGate.php`; test helper `tests/Support/MarkPaidContributionGate.php` (`markPaid()`) |
+| Join flow | `POST /api/v1/board-contributions` (optional `ReferralCode` → pay gate → create + place, one transaction) |
+
+### 8.2 Data fields (§9) — migration `0034_placement_sponsor_and_log.sql` (additive)
+
+| Field | Meaning |
+|---|---|
+| `ReferralCode` | unchanged (unique, `uq_bc_referral`) |
+| `ReferredByBcId` | marketing referral. Set **only** when the member typed that BC's code. Commission / `HasReferred` use it |
+| `PlacementParentBcId` | tree parent after spillover. A `VIRTUAL` generated column equal to the PRD's `UplineBcId`, so the two names can never disagree |
+| `PlacementSponsorBcId` | where the search started: the referrer, or the auto-assign entry node |
+| `HasReferred` | flips to 1 only on the BC whose code was used. Spillover parents and auto-assign sponsors never get it |
+| `placement_log` | one row per placed BC (`Mode` REFERRAL / AUTO_ASSIGN / ROOT, sponsor, parent, side, depth, `IsSpillover`). `uq_plog_bc` = a BC can be placed once |
+| `system_setting.PLACEMENT_ENTRY_BC_UUID` | the "configured entry node" (§4.2). `AUTO` (seeded) = oldest ACTIVE root BC |
+
+### 8.3 Auto-assign (no referral code, §4.2)
+
+Entry candidates, in order: the BC named by `PLACEMENT_ENTRY_BC_UUID` (if it is ACTIVE), then every ACTIVE root BC,
+oldest first (`CreatedAt`, then `Id`). The first candidate whose tree has an eligible slot under `PlacementPolicy`
+(BFS, LEFT before RIGHT, max 2 directs, same-person rule) is the sponsor. None → the BC becomes a root (the first BC
+ever). It is deterministic and audited (`REFERRAL_ASSIGNED` with `Mode = AUTO_ASSIGN`, `PLACEMENT`, `SPILLOVER`,
+`placement_log`). It is **not** a referral: no `ReferredByBcId`, no `HasReferred`, no `referral_event`
+(§4.2 "ReferredByBcId only if policy treats auto-assign as referral": no policy says so, so it doesn't).
+
+### 8.4 Invariants (§6.1) and where they are enforced
+
+| Invariant | Enforcement | Test |
+|---|---|---|
+| ≤ 2 direct children | only `LeftChildBcId` / `RightChildBcId` exist; slot claimed with `UPDATE … WHERE slot IS NULL`; `directChildCount` re-check | `testNoNodeEverHasMoreThanTwoChildrenAndTreeStaysConsistent`, spillover tests |
+| no duplicate placement | `isPlaced` check + `placement_log.uq_plog_bc`; idempotent replay writes nothing | `testIdempotentJoinDoesNotDoublePlace` |
+| HasReferred only on a used code | set only for `SponsorDecision::REFERRAL` | spillover + auto-assign tests, DB-wide invariant |
+| unpaid → no active placed BC | `ContributionGate` before insert; `PlacementService` refuses a BC without a CONFIRMED payment | `testUnpaidMemberCannotGetAnActivePlacedBc`, `testPlacementServiceRefusesAnUnpaidBc` |
+| every placement audited | `REFERRAL_ASSIGNED` / `PLACEMENT` / `SPILLOVER` + `placement_log` | all of `PlacementDomainTest` |
+
+### 8.5 Effects on later phases (already built)
+
+- **Phase 4 progression** now also runs for auto-assigned BCs (they have ancestors). `BoardProgressionJob` is pushed whenever the new BC has a parent, not only when a code was used. The full suite (incl. Phase 4 T1–T5) stays green.
+- **API contract:** an invalid / inactive referral code is now `400` (was `422`). `openapi.yaml` documents it (`BcCreateBadRequest`). This is a behaviour change after the `api-v1.0` freeze was planned. Phase 5 is not `PASSED` yet, so it lands before the tag; the member web shows the error message from the envelope either way.
+- **Audit action rename:** `BC_PLACED` → `PLACEMENT` (plus `REFERRAL_ASSIGNED`, `SPILLOVER`), as the prompt names them.
+- **Not done here (later phases per Domain Rules §10.1):** `MatrixId` / matrix split rules and "next open matrix" when a subtree is full (Phase 4), `CommissionService` and `CommissionFallbackPolicy` (Phase 4/5), the real Pay-In gate (Phase 3B), admin config for reject-vs-offer-auto-assign (Phase 5; today an invalid code is always rejected and the message says to leave the code empty).
+
+### 8.6 New open questions
+
+| # | Phase | Question |
+|---|---|---|
+| Q18 | 4 | Auto-assign fills the **oldest ACTIVE root's** tree breadth-first. When that root reinserts at L9 it stops being ACTIVE and the next-oldest root takes over. Confirm this matches the intended "active matrix", or set `PLACEMENT_ENTRY_BC_UUID`. |
+| Q19 | 4 | `PlacementPolicy` may place under a parent that is no longer ACTIVE (e.g. REINSERTED) if it still has an empty slot. The addendum doesn't say whether such nodes stay in the tree. |
+| Q20 | scale | Auto-assign reads the tree one level per query from the entry node. With ~1M BCs the deepest level is ~500k rows per join. A stored "next open slot" pointer would fix it when needed. |

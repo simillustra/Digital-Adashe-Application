@@ -1,10 +1,10 @@
-# Phase 3 HTTP evidence — 2026-12-02T23:10Z — http://localhost:8080
+# Phase 3 HTTP evidence — 2026-12-04T19:48Z — http://localhost:8093
 
 > Setup: members are registered through the API; KYC is set to VERIFIED directly in the DB
 > (the admin KYC endpoint arrives in Phase 5). Access tokens are not printed.
 
 ## 1. KYC PENDING cannot create a Board Contribution — expect 403, got 403  [PASS]
-X-Request-Id: 4f03ed08-1146-4a50-81f3-4f4e9d336241
+X-Request-Id: f0ceeee9-4e0f-47dd-b8e2-2bf918f5cceb
 Response: {
     "error": {
         "code": "FORBIDDEN",
@@ -14,7 +14,7 @@ Response: {
 }
 
 ## 2. Missing Idempotency-Key — expect 422, got 422  [PASS]
-X-Request-Id: b64e8731-e623-48d8-bd2e-00b94f6c37b0
+X-Request-Id: 014d0e30-4bec-4502-ab6f-af42903a1310
 Response: {
     "error": {
         "code": "VALIDATION_ERROR",
@@ -27,59 +27,59 @@ Response: {
     }
 }
 
-## 3. Create (BANK_TRANSFER, no referral) → root BC — expect 201, got 201  [PASS]
-X-Request-Id: a13f698c-220c-43b1-ac84-32a610a01571
+## 3. Create (BANK_TRANSFER, no referral) → auto-assigned (ROOT if it is the first BC) — expect 201, got 201  [PASS]
+X-Request-Id: a10b62a4-a37e-4251-bc75-12c04ef7a6c2
 Response: {
     "data": {
-        "Uuid": "4ede760d-d157-4e8b-9162-1349811b210d",
-        "ReferralCode": "PKN9EK9YDP",
+        "Uuid": "d465a951-9ad8-4996-9358-409697fdfb62",
+        "ReferralCode": "5D5WTBZQQY",
         "CycleNumber": 1,
         "CurrentLevel": "L1",
         "BoardName": "Bronze-3",
         "Status": "ACTIVE",
         "ContributionStatus": "RECEIVED",
         "ContributionAmount": 5000,
-        "CreatedAt": "2026-12-02T23:10:05.011Z"
+        "CreatedAt": "2026-12-04T19:48:29.385Z"
     }
 }
 
 ## 4. Create with referral code (lower-case accepted) — expect 201, got 201  [PASS]
-X-Request-Id: f0196436-02f4-48a5-a134-81a9a23735be
+X-Request-Id: 728a04d5-8653-4e93-994d-42aafc16ede1
 Response: {
     "data": {
-        "Uuid": "857e255a-0957-4b62-8d4f-6b67cbbe5a63",
-        "ReferralCode": "SSPQRK72PD",
+        "Uuid": "018c4e0a-cb5d-44b3-8122-073d3f6bfc29",
+        "ReferralCode": "DQNYDZ8V98",
         "CycleNumber": 1,
         "CurrentLevel": "L1",
         "BoardName": "Bronze-3",
         "Status": "ACTIVE",
         "ContributionStatus": "RECEIVED",
         "ContributionAmount": 5000,
-        "CreatedAt": "2026-12-02T23:10:07.217Z"
+        "CreatedAt": "2026-12-04T19:48:30.460Z"
     }
 }
 
 ## 5. Same Idempotency-Key + same body → replay (nothing new created) — expect 201, got 201  [PASS]
 Idempotent-Replayed: true
-X-Request-Id: 4cd5cbfd-4b92-4b82-be47-08cde3f4b675
+X-Request-Id: a207b74e-72a8-46db-a45a-94fac1fb094f
 Response: {
     "data": {
-        "Uuid": "857e255a-0957-4b62-8d4f-6b67cbbe5a63",
-        "ReferralCode": "SSPQRK72PD",
+        "Uuid": "018c4e0a-cb5d-44b3-8122-073d3f6bfc29",
+        "ReferralCode": "DQNYDZ8V98",
         "CycleNumber": 1,
         "CurrentLevel": "L1",
         "BoardName": "Bronze-3",
         "Status": "ACTIVE",
         "ContributionStatus": "RECEIVED",
         "ContributionAmount": 5000,
-        "CreatedAt": "2026-12-02T23:10:07.217Z"
+        "CreatedAt": "2026-12-04T19:48:30.460Z"
     }
 }
 
    Replay returned the same Uuid: yes [PASS]
 
 ## 6. Same Idempotency-Key + different body → 409 — expect 409, got 409  [PASS]
-X-Request-Id: 408dfc78-a8c7-4f67-a54b-48e748ff9bbf
+X-Request-Id: aaa8e414-83c2-4e2a-9487-c3433d56c76d
 Response: {
     "error": {
         "code": "CONFLICT",
@@ -93,7 +93,7 @@ Response: {
 }
 
 ## 7. Own referral code → 422 — expect 422, got 422  [PASS]
-X-Request-Id: b0552f87-d6b4-4eb8-8bf8-74d314878b8b
+X-Request-Id: fc3ec22e-e205-47d4-8ee0-7375da43cffb
 Response: {
     "error": {
         "code": "BUSINESS_RULE_VIOLATION",
@@ -106,12 +106,26 @@ Response: {
     }
 }
 
+## 7b. Unknown referral code → 400 VALIDATION_ERROR (no silent re-assignment) — expect 400, got 400  [PASS]
+X-Request-Id: 4b3712d9-a4e1-443f-8f6c-4175c1e6facc
+Response: {
+    "error": {
+        "code": "VALIDATION_ERROR",
+        "message": "Invalid referral code. The referral code does not exist. Check the code, or leave it empty to be placed automatically.",
+        "details": {
+            "ReferralCode": [
+                "The referral code does not exist."
+            ]
+        }
+    }
+}
+
 ## 8. Referrer's BC: HasReferred=true, LeftChild=Chi's BC — expect 200, got 200  [PASS]
-X-Request-Id: b03a8390-56d8-43b6-a671-e218827e92c8
+X-Request-Id: cfdd4bca-4bbc-4a6b-9270-73da77cd3958
 Response: {
     "data": {
-        "Uuid": "4ede760d-d157-4e8b-9162-1349811b210d",
-        "ReferralCode": "PKN9EK9YDP",
+        "Uuid": "d465a951-9ad8-4996-9358-409697fdfb62",
+        "ReferralCode": "5D5WTBZQQY",
         "CycleNumber": 1,
         "CurrentLevel": "L1",
         "BoardName": "Bronze-3",
@@ -122,11 +136,11 @@ Response: {
         "TotalPartnersUnder": 1,
         "Upline": null,
         "LeftChild": {
-            "Uuid": "857e255a-0957-4b62-8d4f-6b67cbbe5a63",
-            "ReferralCode": "SSPQRK72PD"
+            "Uuid": "018c4e0a-cb5d-44b3-8122-073d3f6bfc29",
+            "ReferralCode": "DQNYDZ8V98"
         },
         "RightChild": null,
-        "CreatedAt": "2026-12-02T23:10:05.011Z",
+        "CreatedAt": "2026-12-04T19:48:29.385Z",
         "ReinsertedFrom": null
     }
 }
@@ -134,15 +148,15 @@ Response: {
    HasReferred + LeftChild verified: yes [PASS]
 
 ## 9. Status endpoint (ContributionStatus + ReinsertionStatus) — expect 200, got 200  [PASS]
-X-Request-Id: e4b3ae6d-ac77-4225-9645-68a4c779ba4b
+X-Request-Id: e49aa6fb-1fa1-42fb-8b93-4f4853ccab2f
 Response: {
     "data": {
-        "BoardContributionUuid": "4ede760d-d157-4e8b-9162-1349811b210d",
+        "BoardContributionUuid": "d465a951-9ad8-4996-9358-409697fdfb62",
         "CycleNumber": 1,
         "CurrentLevel": "L1",
         "BoardName": "Bronze-3",
         "ContributionStatus": "RECEIVED",
-        "ContributionReceivedAt": "2026-12-02T23:10:05.011Z",
+        "ContributionReceivedAt": "2026-12-04T19:48:29.385Z",
         "Status": "ACTIVE",
         "ReinsertionStatus": "IN_PROGRESS",
         "ReinsertionFee": null,
@@ -152,7 +166,7 @@ Response: {
 }
 
 ## 10. Another member's BC → 404 — expect 404, got 404  [PASS]
-X-Request-Id: 65722849-b912-4074-8351-91e03ee15e64
+X-Request-Id: 72335ef8-7fb8-4c5e-a82c-f97246e7071e
 Response: {
     "error": {
         "code": "NOT_FOUND",
@@ -164,20 +178,20 @@ Response: {
 ## 11. Five more referrals with Ada's code → all 201 (tree below)
 
 ## 12. My Board Contributions (list + meta) — expect 200, got 200  [PASS]
-X-Request-Id: d9f39d1c-8a7a-41ae-b02b-a44451177c73
+X-Request-Id: 678200b3-e118-43e7-ab7f-fcbb4de01b48
 Response: {
     "data": [
         {
-            "Uuid": "4ede760d-d157-4e8b-9162-1349811b210d",
-            "ReferralCode": "PKN9EK9YDP",
+            "Uuid": "d465a951-9ad8-4996-9358-409697fdfb62",
+            "ReferralCode": "5D5WTBZQQY",
             "CycleNumber": 1,
-            "CurrentLevel": "L1",
-            "BoardName": "Bronze-3",
+            "CurrentLevel": "L2",
+            "BoardName": "Bronze-2",
             "Status": "ACTIVE",
             "ContributionStatus": "RECEIVED",
             "HasReferred": true,
             "TotalPartnersUnder": 6,
-            "CreatedAt": "2026-12-02T23:10:05.011Z"
+            "CreatedAt": "2026-12-04T19:48:29.385Z"
         }
     ],
     "meta": {
@@ -188,4 +202,23 @@ Response: {
     }
 }
 
-ALL STEPS PASS
+## 13. Join WITHOUT a referral code → auto-assigned sponsor — expect 201, got 201  [PASS]
+X-Request-Id: b1a32073-ec17-41b9-84d4-1bbb5e7d9696
+Response: {
+    "data": {
+        "Uuid": "062aa922-5adb-4798-9289-3387f68d1e42",
+        "ReferralCode": "Y9EE6TZ3C3",
+        "CycleNumber": 1,
+        "CurrentLevel": "L1",
+        "BoardName": "Bronze-3",
+        "Status": "ACTIVE",
+        "ContributionStatus": "RECEIVED",
+        "ContributionAmount": 5000,
+        "CreatedAt": "2026-12-04T19:48:42.412Z"
+    }
+}
+
+   {"ReferredByBcId":null,"PlacementSponsorBcId":1,"PlacementParentBcId":4,"Mode":"AUTO_ASSIGN","IsSpillover":1}
+   Mode AUTO_ASSIGN, ReferredByBcId NULL, sponsor = oldest ACTIVE root, placed under a parent: yes [PASS]
+
+ALL STEPS PASS (includes the invariants in placement_tree.txt)

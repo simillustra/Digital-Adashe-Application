@@ -96,7 +96,7 @@ $step('1. KYC PENDING cannot create a Board Contribution', 403, $create($pending
 
 $ada = $member('Ada Referrer');
 $step('2. Missing Idempotency-Key', 422, $call('POST', '/api/v1/board-contributions', ['PaymentMethod' => 'CASH'], $ada['token']));
-$root = $step('3. Create (BANK_TRANSFER, no referral) → root BC', 201,
+$root = $step('3. Create (BANK_TRANSFER, no referral) → auto-assigned (ROOT if it is the first BC)', 201,
     $create($ada, ['PaymentMethod' => 'BANK_TRANSFER', 'PaymentReference' => 'TRX-' . random_int(100000, 999999)]))['data'] ?? [];
 
 $chi = $member('Chi Referred');
@@ -109,6 +109,8 @@ $fail += $same ? 0 : 1;
 $log .= '   Replay returned the same Uuid: ' . ($same ? 'yes [PASS]' : 'NO [FAIL]') . "\n\n";
 $step('6. Same Idempotency-Key + different body → 409', 409, $create($chi, ['PaymentMethod' => 'BANK_TRANSFER', 'PaymentReference' => 'TRX-1'], $key));
 $step('7. Own referral code → 422', 422, $create($ada, ['PaymentMethod' => 'CASH', 'ReferralCode' => $root['ReferralCode'] ?? '']));
+$step('7b. Unknown referral code → 400 VALIDATION_ERROR (no silent re-assignment)', 400,
+    $create($chi, ['PaymentMethod' => 'CASH', 'ReferralCode' => 'NOSUCHCODE']));
 
 $view = $step("8. Referrer's BC: HasReferred=true, LeftChild=Chi's BC", 200, $call('GET', '/api/v1/board-contributions/' . ($root['Uuid'] ?? ''), null, $ada['token']));
 $ok = ($view['data']['HasReferred'] ?? false) === true && ($view['data']['LeftChild']['Uuid'] ?? '') === ($first['data']['Uuid'] ?? '-');
@@ -128,22 +130,39 @@ foreach ($names as $n) {
 $log .= "## 11. Five more referrals with Ada's code → all 201 (tree below)\n\n";
 $step('12. My Board Contributions (list + meta)', 200, $call('GET', '/api/v1/me/board-contributions?per_page=5', null, $ada['token']));
 
-$log .= ($fail === 0 ? 'ALL STEPS PASS' : "$fail STEP(S) FAILED") . "\n";
-file_put_contents("$out/http_transcript.txt", $log);
+// Auto-assign: no referral code -> next open slot breadth-first from the entry node; not a referral.
+$ike = $member('Ike Auto');
+$auto = $step('13. Join WITHOUT a referral code → auto-assigned sponsor', 201, $create($ike, ['PaymentMethod' => 'CASH']))['data'] ?? [];
+$q = $pdo->prepare('SELECT b.ReferredByBcId, b.PlacementSponsorBcId, b.PlacementParentBcId, l.Mode, l.IsSpillover
+                      FROM board_contribution b LEFT JOIN placement_log l ON l.BoardContributionId = b.Id WHERE b.Uuid = ?');
+$q->execute([$auto['Uuid'] ?? '']);
+$a = $q->fetch() ?: [];
+$entry = (int) $pdo->query("SELECT Id FROM board_contribution WHERE UplineBcId IS NULL AND Status = 'ACTIVE' AND DeletedAt IS NULL ORDER BY CreatedAt, Id LIMIT 1")->fetchColumn();
+$ok = ($a['Mode'] ?? '') === 'AUTO_ASSIGN' && array_key_exists('ReferredByBcId', $a) && $a['ReferredByBcId'] === null && (int) ($a['PlacementSponsorBcId'] ?? 0) === $entry
+    && ($a['PlacementParentBcId'] ?? null) !== null;
+$fail += $ok ? 0 : 1;
+$log .= '   ' . json_encode($a) . "\n   Mode AUTO_ASSIGN, ReferredByBcId NULL, sponsor = oldest ACTIVE root, placed under a parent: "
+      . ($ok ? 'yes [PASS]' : 'NO [FAIL]') . "\n\n";
+
 
 // Placement tree + DB side-effects for the root
 $tree = "# Phase 3 placement evidence — tree under Ada's root BC (" . ($root['ReferralCode'] ?? '?') . ")\n"
-      . "# Rule: under the referrer while it has < 2 children, then leftmost open slot breadth-first;\n"
-      . "#       never directly under / beside a BC of the same person.\n\n";
+      . "# Rule: under the sponsor while it has < 2 children, then leftmost open slot breadth-first (spillover);\n"
+      . "#       never directly under / beside a BC of the same person; never a 3rd direct child.\n"
+      . "# ref= ReferredByBcId (referral credit) · parent= PlacementParentBcId (tree) · mode/spill from placement_log\n\n";
 $render = function (?int $id, string $prefix, string $label) use (&$render, $pdo): string {
     if ($id === null) {
         return "$prefix$label (empty)\n";
     }
-    $q = $pdo->prepare('SELECT b.Id, b.ReferralCode, b.LeftChildBcId, b.RightChildBcId, b.TotalPartnersUnder, b.HasReferred, p.FullName
-                          FROM board_contribution b JOIN personal_identity p ON p.Id = b.PersonalIdentityId WHERE b.Id = ?');
+    $q = $pdo->prepare('SELECT b.Id, b.ReferralCode, b.LeftChildBcId, b.RightChildBcId, b.TotalPartnersUnder, b.HasReferred, p.FullName,
+                               b.ReferredByBcId, b.PlacementParentBcId, l.Mode, l.IsSpillover
+                          FROM board_contribution b JOIN personal_identity p ON p.Id = b.PersonalIdentityId
+                          LEFT JOIN placement_log l ON l.BoardContributionId = b.Id WHERE b.Id = ?');
     $q->execute([$id]);
     $r = $q->fetch();
-    $s = sprintf("%s%s %s [%s] TotalPartnersUnder=%d HasReferred=%d\n", $prefix, $label, $r['FullName'], $r['ReferralCode'], $r['TotalPartnersUnder'], $r['HasReferred']);
+    $s = sprintf("%s%s %s [%s] id=%d TotalPartnersUnder=%d HasReferred=%d ref=%s parent=%s mode=%s spill=%s\n", $prefix, $label, $r['FullName'],
+        $r['ReferralCode'], $r['Id'], $r['TotalPartnersUnder'], $r['HasReferred'], $r['ReferredByBcId'] ?? '-', $r['PlacementParentBcId'] ?? '-',
+        $r['Mode'] ?? '-', $r['IsSpillover'] ?? '-');
     if ($r['LeftChildBcId'] !== null || $r['RightChildBcId'] !== null) {
         $s .= $render($r['LeftChildBcId'] === null ? null : (int) $r['LeftChildBcId'], $prefix . '    ', 'L:');
         $s .= $render($r['RightChildBcId'] === null ? null : (int) $r['RightChildBcId'], $prefix . '    ', 'R:');
@@ -155,10 +174,27 @@ $tree .= $render($rootId, '', 'ROOT');
 $q = $pdo->prepare('SELECT COUNT(*) FROM referral_event WHERE ReferrerBcId = ?');
 $q->execute([$rootId]);
 $tree .= "\nreferral_event rows with ReferrerBcId = root: " . $q->fetchColumn() . "\n";
-$q = $pdo->prepare("SELECT Action, COUNT(*) AS N FROM audit_log WHERE Action IN ('BC_CREATED','BC_PLACED') AND CreatedAt >= NOW() - INTERVAL 10 MINUTE GROUP BY Action");
+$q = $pdo->prepare("SELECT Action, COUNT(*) AS N FROM audit_log
+                      WHERE Action IN ('BC_CREATED','REFERRAL_ASSIGNED','PLACEMENT','SPILLOVER') AND CreatedAt >= NOW() - INTERVAL 10 MINUTE GROUP BY Action");
 $q->execute();
 $tree .= 'audit_log (last 10 min): ' . json_encode($q->fetchAll(PDO::FETCH_KEY_PAIR)) . "\n";
+$tree .= 'placement_log by mode: ' . json_encode($pdo->query('SELECT Mode, COUNT(*) FROM placement_log GROUP BY Mode')->fetchAll(PDO::FETCH_KEY_PAIR)) . "\n";
+$tree .= "\n# Invariants over the whole database (Domain Rules §6.1)\n";
+$inv = [
+    'nodes with > 2 direct children' => 'SELECT COUNT(*) FROM (SELECT UplineBcId FROM board_contribution WHERE UplineBcId IS NOT NULL GROUP BY UplineBcId HAVING COUNT(*) > 2) t',
+    'BCs placed more than once' => 'SELECT COUNT(*) FROM (SELECT BoardContributionId FROM placement_log GROUP BY BoardContributionId HAVING COUNT(*) > 1) t',
+    'child pointers that disagree with the parent pointer' => 'SELECT COUNT(*) FROM board_contribution p JOIN board_contribution c ON c.Id IN (p.LeftChildBcId, p.RightChildBcId) WHERE c.UplineBcId <> p.Id',
+    'HasReferred=1 without a used code (excl. reinsertion carry-over)' => 'SELECT COUNT(*) FROM board_contribution b WHERE b.HasReferred = 1 AND b.ReinsertedFromBcId IS NULL AND NOT EXISTS (SELECT 1 FROM referral_event e WHERE e.ReferrerBcId = b.Id)',
+    'placed BCs without a CONFIRMED payment' => "SELECT COUNT(*) FROM placement_log l WHERE NOT EXISTS (SELECT 1 FROM contribution_payment c WHERE c.BoardContributionId = l.BoardContributionId AND c.Status = 'CONFIRMED')",
+];
+foreach ($inv as $label => $sql) {
+    $n = (int) $pdo->query($sql)->fetchColumn();
+    $fail += $n === 0 ? 0 : 1;
+    $tree .= sprintf("%-68s %d  [%s]\n", $label . ':', $n, $n === 0 ? 'PASS' : 'FAIL');
+}
 file_put_contents("$out/placement_tree.txt", $tree);
+$log .= ($fail === 0 ? 'ALL STEPS PASS' : "$fail STEP(S) FAILED") . " (includes the invariants in placement_tree.txt)\n";
+file_put_contents("$out/http_transcript.txt", $log);
 
 fwrite(STDOUT, ($fail === 0 ? 'PHASE 3 HTTP EVIDENCE: PASS' : "PHASE 3 HTTP EVIDENCE: FAIL ($fail)") . "\nWritten to evidence/phase3/\n");
 exit($fail === 0 ? 0 : 1);

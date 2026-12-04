@@ -40,7 +40,7 @@ Inflow 2,560,000 · gross payouts 1,890,000 · net 1,885,000 · surplus 670,000 
 A BC can advance several levels in one evaluation. Each step is a separate `sp_AdvanceBoardLevel` call, so
 every level gets its own ledger row, audit row and `board.graduated` email.
 
-Only BCs **placed with a referral code** trigger the job: an organic BC is a new root and has no ancestors.
+Every BC placed under a parent triggers the job. *(Updated 2026-12-04, Phase 3 Domain Rules: a BC without a referral code is now auto-assigned under the entry node, so it has ancestors too; see PHASE3_NOTES §8.5.)*
 
 ## 3. Q1 resolved — L9 double credit
 

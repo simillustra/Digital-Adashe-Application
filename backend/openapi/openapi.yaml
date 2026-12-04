@@ -336,6 +336,13 @@ paths:
       - Board Contributions
       operationId: boardContributionCreate
       summary: Create (and activate) a Board Contribution
+      description: |
+        The join flow (Domain Rules addendum §3). In one transaction: KYC must be VERIFIED; the sponsor is resolved
+        (a valid `ReferralCode` makes its BC the sponsor and the referrer; no code = automatic assignment to the next
+        open slot breadth-first from the configured entry node, which is not a referral); the contribution payment
+        must be SUCCESS; then the BC is created and placed (direct child of the sponsor, or breadth-first spillover
+        below it; never a third direct child). An invalid or inactive `ReferralCode` is rejected with `400` and the
+        member is never silently re-assigned.
       parameters:
       - $ref: '#/components/parameters/IdempotencyKey'
       - $ref: '#/components/parameters/RequestId'
@@ -374,7 +381,7 @@ paths:
                   data:
                     $ref: '#/components/schemas/BoardContributionCreated'
         '400':
-          $ref: '#/components/responses/BcMalformedJson'
+          $ref: '#/components/responses/BcCreateBadRequest'
         '401':
           $ref: '#/components/responses/BcUnauthenticated'
         '403':
@@ -3453,7 +3460,8 @@ components:
           type:
           - string
           - 'null'
-          description: Optional code of the referring BC (case-insensitive). Own codes and non-ACTIVE BCs are rejected (422).
+          description: Optional code of the referring BC (case-insensitive). Unknown codes and non-ACTIVE BCs are rejected
+            (400); your own code is rejected (422). Omit it to be auto-assigned a sponsor (not a referral).
     BoardContributionCreated:
       type: object
       required:
@@ -4930,6 +4938,21 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+    BcCreateBadRequest:
+      description: Malformed JSON body, or an invalid / inactive `ReferralCode` (`VALIDATION_ERROR`). Leave the code
+        empty to be placed automatically.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: VALIDATION_ERROR
+              message: Invalid referral code. The referral code does not exist. Check the code, or leave it empty to be
+                placed automatically.
+              details:
+                ReferralCode:
+                - The referral code does not exist.
     BcUnauthenticated:
       description: Missing / invalid / expired access token
       content:
@@ -4968,8 +4991,8 @@ components:
                 - This Idempotency-Key was already used with a different request.
     Unprocessable:
       description: |
-        `VALIDATION_ERROR` — bad/missing fields or Idempotency-Key, unknown ReferralCode.
-        `BUSINESS_RULE_VIOLATION` — own referral code, referrer not ACTIVE, or no eligible placement slot.
+        `VALIDATION_ERROR` — bad/missing fields or Idempotency-Key.
+        `BUSINESS_RULE_VIOLATION` — own referral code, contribution payment not SUCCESS, or no eligible placement slot.
       content:
         application/json:
           schema:
