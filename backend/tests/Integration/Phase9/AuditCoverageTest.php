@@ -21,6 +21,10 @@ use Adashe\Tests\Support\Phase9Evidence;
 final class AuditCoverageTest extends ApiTestCase
 {
     use AdminFixtures;
+    use \Adashe\Tests\Support\PayInFixtures;
+
+    /** POST routes that compute and return, but change nothing (so they write no audit row). */
+    private const READ_ONLY_POSTS = ['POST /api/v1/payments/contribution/quote'];
 
     private const SUITE = 'security-audit';
 
@@ -33,12 +37,13 @@ final class AuditCoverageTest extends ApiTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->boot(new class implements \Adashe\Infrastructure\RateLimit\RateLimiterInterface {
+        // Phase 3B: payment providers enabled (simulated); the BC route keeps the declared gate for its own scenario.
+        $this->bootPayIn(new class implements \Adashe\Infrastructure\RateLimit\RateLimiterInterface {
             public function hit(string $key, int $limit, int $windowSeconds): \Adashe\Infrastructure\RateLimit\RateLimitResult
             {
                 return new \Adashe\Infrastructure\RateLimit\RateLimitResult(true, 1, 0);
             }
-        });
+        }, 'DECLARED');
     }
 
     public function testEveryStateChangingRouteWritesAnAuditRow(): void
@@ -46,8 +51,9 @@ final class AuditCoverageTest extends ApiTestCase
         $scenarios = $this->scenarios();
         $routes = [];
         foreach ($this->app->router->routeList() as $r) {
-            if ($r['method'] !== 'GET') {
-                $routes[] = $r['method'] . ' ' . self::normal($r['path']);
+            $route = $r['method'] . ' ' . self::normal($r['path']);
+            if ($r['method'] !== 'GET' && !in_array($route, self::READ_ONLY_POSTS, true)) {
+                $routes[] = $route;
             }
         }
         sort($routes);
@@ -213,6 +219,24 @@ final class AuditCoverageTest extends ApiTestCase
             'POST /api/v1/board-contributions' => function () {
                 $m = $this->verifiedMember();
                 return ['POST', '/api/v1/board-contributions', ['PaymentMethod' => 'CASH'], self::bearer($m['token']) + ['Idempotency-Key' => self::newKey()], 'BC_CREATED', 'MEMBER'];
+            },
+            // ---- Phase 3B pay-in
+            'POST /api/v1/payments/contribution/initiate' => function () {
+                $m = $this->verifiedMember();
+                return ['POST', '/api/v1/payments/contribution/initiate', ['Provider' => 'paystack', 'IdempotencyKey' => self::newKey()],
+                    self::bearer($m['token']), 'PAYMENT_INITIATED', 'MEMBER'];
+            },
+            'POST /api/v1/payments/intents/{uuid}/verify' => function () {
+                $m = $this->verifiedMember();
+                $i = $this->initiatePayIn($m['token']);
+                $this->sim->settle($i['ProviderReference']);
+                return ['POST', "/api/v1/payments/intents/{$i['PaymentIntentUuid']}/verify", null, self::bearer($m['token']),
+                    ['PAYMENT_SUCCEEDED', 'BC_CREATED'], 'MEMBER'];
+            },
+            'POST /api/v1/webhooks/payin/{provider}' => function () {
+                $m = $this->verifiedMember();
+                $raw = self::paystackChargeSuccess($this->initiatePayIn($m['token']), paidAt: $this->clock->now()->format(DATE_ATOM));
+                return ['POST', '/api/v1/webhooks/payin/paystack', $raw, self::paystackSignature($raw), 'PAYMENT_SUCCEEDED', 'SYSTEM'];
             },
             'PATCH /api/v1/me' => function () {
                 $m = $this->verifiedMember();

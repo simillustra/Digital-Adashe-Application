@@ -7,15 +7,14 @@ use Adashe\Http\Exception\ApiException;
 use Adashe\Infrastructure\Persistence\BoardContributionRepository;
 
 /**
- * The production gate until the Pay-In phase (AI_PROMPTS/PHASE_03B) ships its payment service.
+ * The Phase 3 stub gate: it accepts the member's declared CASH / BANK_TRANSFER payment, which is what the
+ * Schema PRD's sp_CreateBoardContribution does (payment CONFIRMED at once). It still refuses a bank
+ * reference that already funded another contribution (PHASE3_NOTES D3).
  *
- * It accepts the member's declared CASH / BANK_TRANSFER payment, which is what the Schema PRD's
- * sp_CreateBoardContribution does (payment CONFIRMED at once). It still refuses a bank reference that
- * already funded another contribution (PHASE3_NOTES D3).
- *
- * This is NOT a verified payment: see PHASE3_NOTES Q15. Phase 3B replaces this class with a gate that
- * asks the payment service for a payment_intent in SUCCESS. Nothing else in the create flow changes,
- * because BoardContributionService only depends on the ContributionGate interface.
+ * This is NOT a verified payment (PHASE3_NOTES Q15). Since Phase 3B the production gate is
+ * PaymentIntentGate; this one is only built when PAYMENT_GATE=DECLARED and APP_ENV is local/testing
+ * (Application refuses it elsewhere, and check:production fails on it). The test suite uses it for the
+ * Phase 3–9 tests whose subject is not payment.
  */
 final class DeclaredPaymentGate implements ContributionGate
 {
@@ -23,11 +22,20 @@ final class DeclaredPaymentGate implements ContributionGate
     {
     }
 
-    public function assertPaid(int $personalIdentityId, string $paymentMethod, ?string $paymentReference): void
+    public function assertPaid(int $personalIdentityId, ?string $paymentMethod, ?string $paymentReference,
+                               ?string $paymentIntentUuid = null): PaidContribution
     {
+        if ($paymentMethod === null) {
+            throw ApiException::validation(['PaymentMethod' => ['The PaymentMethod must be one of: CASH, BANK_TRANSFER.']]);
+        }
         if ($paymentMethod === 'BANK_TRANSFER' && $this->bcs->bankReferenceAlreadyUsed((string) $paymentReference)) {
             throw ApiException::conflict(['PaymentReference' => ['This payment reference has already been used.']],
                 'This payment reference has already been used.');
         }
+        return new PaidContribution($paymentMethod, $paymentReference);
+    }
+
+    public function consumed(PaidContribution $paid, int $boardContributionId, string $now): void
+    {
     }
 }

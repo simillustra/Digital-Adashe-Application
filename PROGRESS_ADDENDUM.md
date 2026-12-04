@@ -5,7 +5,7 @@
 | Phase | Name | Status | Passed on |
 |------:|------|--------|-----------|
 | 3 | Board + Placement + Domain Rules | `NOT STARTED` | — |
-| 3B | Pay-In Gate (Paystack/Flutterwave) | `NOT STARTED` | — |
+| 3B | Pay-In Gate (Paystack/Flutterwave) | `IN PROGRESS` (built 2026-12-04, see PROGRESS.md Phase 3B) | — |
 | 4 | Commissions + Reinsertion (Domain Rules) | `NOT STARTED` | — |
 | 5B | Vouchers 2FA + Fees + BuyPower Payout | `NOT STARTED` | — |
 

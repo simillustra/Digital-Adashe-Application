@@ -17,6 +17,7 @@
 | 1 | Database | `IN PROGRESS` (awaiting gate review) | — | |
 | 2 | Auth / Identity / KYC | `IN PROGRESS` (awaiting gate review; Phases 0–1 not yet PASSED) | — | |
 | 3 | Board Contribution + Placement | `IN PROGRESS` (Domain Rules addendum built 2026-12-04; full suite + HTTP evidence green on dev machine; awaiting gate review; Phases 0–2 not yet PASSED) | — | |
+| 3B | Pay-In Gate (Paystack / Flutterwave) | `IN PROGRESS` (built 2026-12-04; full suite + HTTP evidence green on dev machine, `evidence/phase3b/`; awaiting gate review; Phase 3 not yet PASSED) | — | |
 | 4 | Progression / Payouts / Reinsertion | `IN PROGRESS` (T1–T5 green locally 2026-12-03, `evidence/phase4/`; awaiting gate review; Phases 0–3 not yet PASSED) | — | |
 | 5 | RBAC + OpenAPI freeze | `IN PROGRESS` (all deliverables built, 188 tests green in sandbox; awaiting local run, gate review, tag `api-v1.0`) | — | |
 | 6 | Admin Web | `IN PROGRESS` (all deliverables built; e2e 22/22 + unit 27/27 green in sandbox; awaiting local run, gate review — Phase 5 / `api-v1.0` still open) | — | |
@@ -259,10 +260,63 @@ optional + automatic referral, spillover, payment gate.
   - Audit `BC_PLACED` is replaced by `PLACEMENT` + `REFERRAL_ASSIGNED` + `SPILLOVER`.
   - Phase 4 progression now also runs for auto-assigned BCs. Phases 4–7/9 tests stay green.
   - In the shared test DB the Phase 4 T4 root is now auto-assigned into an existing tree, so each placement also re-evaluates those ancestors: T4 "progression of the 512 network" went from 5.1 s to 32.1 s (`backend/tests/REPORT.md`, still under the 60 s NFR-PERF-002). Worth watching in Phase 9 load tests.
-- **Still open:** **Q15** (payment is self-declared). The flow now goes through `ContributionGate`; only the production gate (`DeclaredPaymentGate`) trusts the declaration until the Pay-In phase 3B. New **Q18–Q20** in PHASE3_NOTES §8.6 (which tree auto-assign fills after the oldest root reinserts; non-ACTIVE parents; scale of the BFS).
+- **Q15 closed by Phase 3B** (2026-12-04): the production gate is now `PaymentIntentGate` (provider-confirmed pay-in); `DeclaredPaymentGate` is local/testing only. New **Q18–Q20** in PHASE3_NOTES §8.6 (which tree auto-assign fills after the oldest root reinserts; non-ACTIVE parents; scale of the BFS).
 - **Not in Phase 3** (Domain Rules §10.1): matrix split / "next open matrix" (Phase 4), CommissionService + `CommissionFallbackPolicy` (Phase 4/5), admin config for reject-vs-offer-auto-assign (Phase 5).
 - **Additive migrations:** 0027 `idempotency_key`, 0028 payment-reference index, **0034** `PlacementSponsorBcId`, `PlacementParentBcId` (virtual = `UplineBcId`), `placement_log`, setting `PLACEMENT_ENTRY_BC_UUID` = `AUTO`.
 - **Create + place:** one PHP transaction with the same effects as `sp_CreateBoardContribution` (parity-tested). The procedures commit internally, so chaining them is not atomic.
+
+---
+
+## Phase 3B — Pay-In Gate (Paystack / Flutterwave)
+
+**Goal:** A Board Contribution is only created and placed after a provider-confirmed payment (closes **Q15**).
+Sources: `docs/Digital_Adashe_Payments_Vouchers_PRD.docx` v1.0 (§2–§3, §5, §6.1, §6.5, §7.1, §9, §10, §12), Domain Rules §2–§3,
+`PROGRESS_ADDENDUM.md` "Phase 3B". Design, decisions and open questions: **`backend/PHASE3B_NOTES.md`**.
+
+**Status:** `IN PROGRESS` — deliverables complete and green on the dev machine (2026-12-04), awaiting human Evidence Gate review  
+**Depends on:** Phase 3 PASSED (**not yet**)  
+**Started:** 2026-12-04  
+**Passed:** —
+
+### Checklist
+
+> Reviewer: from `backend/`, `composer test` (the suite builds the test DB itself, migrations 0001–0035), or `composer test:phase3b`.
+> HTTP evidence: on a DB whose name ends in `_evidence`, `php bin/db.php migrate` + seed, then serve with `APP_ENV=local`,
+> `PAYIN_HTTP_SIMULATOR=1`, `PAYMENT_GATE=PAYMENT_INTENT` and run `composer evidence:phase3b` (see `backend/README.md`).
+
+- [ ] `payment_intent` table (+ `ledger_entry`, `contribution_payment.PaymentIntentId`, fee/TTL settings) — *migration `0035_payment_intent_and_ledger.sql`; `SchemaReviewTest`; `db_rows.txt`*
+- [ ] `PayInAdapterInterface` `initiate / verify / handleWebhook / supportsMethods` — *`src/Application/Payment/PayInAdapterInterface.php`; `PayInAdaptersTest::testBothAdaptersImplementThePrdInterfaceWithCardAndBankTransfer`*
+- [ ] `PaystackPayInAdapter` + `FlutterwavePayInAdapter` (card, bank_transfer), sandbox keys from env only — *`src/Infrastructure/Payment/`; `.env.example` keys empty; `check:production` FAILs simulator / DECLARED / http callback, WARNs test keys*
+- [ ] Endpoints: `POST /payments/contribution/quote`, `…/initiate`, `GET /payments/intents/{uuid}`, `POST …/{uuid}/verify`, `POST /webhooks/payin/{provider}` — *`PaymentController`; OpenAPI tag `Payments`; `OpenApiContractTest` (72 routes)*
+- [ ] Quote shows 5000 + fees (`BaseAmount`, `FeeAmount`, `TotalAmount`, `FeeBreakdown`) from admin fee settings — *`testQuoteShowsBase5000PlusConfiguredFeesAndAdminChangesApplyToTheNextQuote`; HTTP steps 1–3*
+- [ ] Webhook signatures verified (Paystack HMAC-SHA512 of raw body; Flutterwave hash + API re-verify) — *`testWebhookWithAMissingOrWrongSignatureIsRejectedAndChangesNothing`, `testFlutterwaveWebhookIsCheckedWithTheSecretHashAndReVerifiedWithTheProvider`, unit tests*
+- [ ] SUCCESS → intent SUCCESS (idempotent), payment CONFIRMED, BC created + `PlacementService`, ledger rows, `payment.received` + `bc.created` — *`testVerifiedMemberPaysAndTheSignedWebhookCreatesAPlacedBcWithLedgerAuditAndEmails`; HTTP steps; `db_rows.txt`*
+- [ ] Webhook idempotent: duplicate webhook / verify → no second BC, no double credit — *`testDuplicateWebhooksAndVerifyNeverCreateASecondBcOrCreditTwice`; DB unique keys `uq_le_reference`, `uq_pin_bc`, `uq_cp_payment_intent`; 5 DB invariants = 0*
+- [ ] Unpaid / PENDING / FAILED → no BC — *`testUnpaidOrPendingMemberIsBlockedFromGettingAPlacedBc`, `testFailedPaymentCreatesNoBcAndTellsTheMember`*
+- [ ] TTL configurable (`PAYMENT_INTENT_TTL_MINUTES`); expired ≠ paid — *`testExpiredIntentIsNotPaidEvenIfMoneyArrivesAfterExpiry`, `testPaymentMadeBeforeExpiryStillSettlesWhenTheWebhookArrivesLate`; `composer payments:expire`*
+- [ ] Every state change audited (`PAYMENT_INITIATED`, `PAYMENT_SUCCEEDED`, `PAYMENT_FAILED`, `PAYMENT_EXPIRED`, …) — *`AuditCoverageTest`; PHASE3B_NOTES §5*
+- [ ] End to end: VERIFIED member pays (simulated) and gets a placed BC — *`evidence/phase3b/http_transcript.txt`*
+
+### Evidence
+
+| Item | Link / path | Notes |
+|------|-------------|-------|
+| Test run output (dev machine) | `evidence/phase3b/phpunit.txt` | **267 tests, 8603 assertions, 0 failures** (1 PHPUnit deprecation, pre-existing in `AuthRateLimitTest`); full suite incl. Phases 1–9 + 3B, PHP 8.2.9 / PHPUnit 11.5.58, separate test DB `digital_adashe_p3b_test` rebuilt with 0001–0035 |
+| Phase 3B tests | `tests/Integration/Http/PayInApiTest.php` (14), `tests/Unit/Payment/PayInAdaptersTest.php` (5) | quote, initiate, signed webhook once, duplicate webhook, unpaid blocked, expiry, mismatch, deferred BC |
+| End-to-end HTTP run | `evidence/phase3b/http_transcript.txt` | 21 steps over real HTTP (`php -S`, provider simulator), all PASS |
+| DB rows + invariants | `evidence/phase3b/db_rows.txt` | intent, contribution_payment, BC, ledger, audit rows; 5 invariants all 0 |
+| OpenAPI | `backend/openapi/openapi.yaml` (tag `Payments`) | Additive; `CreateBoardContributionRequest.PaymentMethod` no longer required when `PaymentIntentUuid` is sent |
+
+### Notes / blockers
+
+- **Gate order:** Phase 3 is not `PASSED` yet.
+- **Evidence DBs:** HTTP evidence used `digital_adashe_phase3b_evidence` (fresh migrate 0001–0035 + seed); tests used `digital_adashe_p3b_test`. The dev DB `digital_adashe` was **not** migrated: run `php bin/db.php migrate` (adds 0034 and 0035) when you take this change.
+- **Member web:** the Phase 7 "create BC" screen still sends CASH. Until the pay screen exists (UI follow-on), set `PAYMENT_GATE=DECLARED` in your **local** `.env`. `Application` refuses DECLARED unless `APP_ENV` is `local`/`testing`, and `check:production` FAILs it.
+- **Notifications in the HTTP transcript** show status FAILED only because the evidence server ran with `NOTIFY_EMAIL_ENABLED=false`; the rows prove the `payment.received` and `bc.created` events were queued. The PHPUnit run checks the emails themselves.
+- **Fees** start at 0.00 (the PRD gives ₦50 / 1.5 % only as examples); set them with `PATCH /api/v1/admin/settings/{key}`.
+- **Cron:** schedule `composer payments:expire` (e.g. every 5 min); intents also expire lazily when read or verified.
+- **Open:** Q21–Q24 in PHASE3B_NOTES §7 (refunds of NeedsReview money, several pending intents, provider fallback order, removing the DECLARED stub).
+- **Not in 3B:** vouchers, fee admin screen, payouts / BuyPower (Phase 5B); member pay screen + admin intents monitor (UI follow-on).
 
 ---
 

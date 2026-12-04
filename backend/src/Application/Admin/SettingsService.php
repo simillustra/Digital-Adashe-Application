@@ -59,6 +59,15 @@ final class SettingsService
             $value = match ($key) {
                 'RISK_FUND_TARGET_PCT' => preg_match('/^(100|\d{1,2})(\.\d{1,2})?$/', $value) ? $value
                     : throw ApiException::validation(['SettingValue' => ['RISK_FUND_TARGET_PCT must be a percentage between 0 and 100.']]),
+                // Phase 3B fee settings (Payments PRD §5): validated so a quote can never show a malformed amount.
+                'CONTRIBUTION_PROCESSING_FEE_FIXED' => preg_match('/^\d{1,9}(\.\d{1,2})?$/', $value) ? number_format((float) $value, 2, '.', '')
+                    : throw ApiException::validation(['SettingValue' => ['CONTRIBUTION_PROCESSING_FEE_FIXED must be an amount in NGN, e.g. 50.00.']]),
+                'CONTRIBUTION_PROCESSING_FEE_PERCENT' => preg_match('/^(100(\.0{1,4})?|\d{1,2}(\.\d{1,4})?)$/', $value) ? $value
+                    : throw ApiException::validation(['SettingValue' => ['CONTRIBUTION_PROCESSING_FEE_PERCENT must be a percentage between 0 and 100, e.g. 1.5.']]),
+                'CONTRIBUTION_FEE_ABSORBED' => in_array(strtolower($value), ['true', 'false'], true) ? strtolower($value)
+                    : throw ApiException::validation(['SettingValue' => ['CONTRIBUTION_FEE_ABSORBED must be true or false.']]),
+                'PAYMENT_INTENT_TTL_MINUTES' => ctype_digit($value) && (int) $value >= 5 && (int) $value <= 1440 ? (string) (int) $value
+                    : throw ApiException::validation(['SettingValue' => ['PAYMENT_INTENT_TTL_MINUTES must be a whole number of minutes between 5 and 1440.']]),
                 'WEEKLY_PAYOUT_DAY' => in_array(strtoupper($value), self::DAYS, true) ? strtoupper($value)
                     : throw ApiException::validation(['SettingValue' => ['WEEKLY_PAYOUT_DAY must be a day of the week (e.g. FRIDAY).']]),
                 default => $value,

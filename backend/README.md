@@ -98,6 +98,35 @@ Contract: [`openapi/openapi.yaml`](openapi/openapi.yaml).
 
 > Verify a member's KYC with `PATCH /api/v1/admin/personal-identities/{uuid}/kyc` (IDENTITY_OFFICER, CEO or SUPER_ADMIN) — see Phase 5 below.
 
+## Contribution pay-in (Phase 3B — Paystack / Flutterwave)
+
+Since Phase 3B a Board Contribution is created **only after the payment provider confirms the payment**
+(`PAYMENT_GATE=PAYMENT_INTENT`, the default). The member never self-declares a payment any more.
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/api/v1/payments/contribution/quote` | `BaseAmount` 5000 + configured fees → `TotalAmount`, `FeeBreakdown` |
+| POST | `/api/v1/payments/contribution/initiate` | `{ Provider, Method?, IdempotencyKey, ReferralCode? }` → `CheckoutUrl` (hosted checkout). 10/min per member |
+| GET  | `/api/v1/payments/intents/{uuid}` | Own intents only |
+| POST | `/api/v1/payments/intents/{uuid}/verify` | Asks the provider, then settles (client-side poll after checkout) |
+| POST | `/api/v1/webhooks/payin/{provider}` | **Public**, signature-checked (`paystack`, `flutterwave`) |
+
+Flow: quote → initiate → member pays at the provider → signed webhook (or verify) → intent `SUCCESS` →
+`contribution_payment` CONFIRMED → BC created and placed (referral / spillover / auto-assign as in Phase 3) →
+ledger rows → `payment.received` + `bc.created` emails. Duplicate webhooks change nothing.
+
+**Configure (env only, never git):** `PAYSTACK_SECRET_KEY`, `FLUTTERWAVE_SECRET_KEY` + `FLUTTERWAVE_SECRET_HASH`
+(use **sandbox** keys on dev machines), `PAYIN_CALLBACK_URL`. Point each provider dashboard's webhook at
+`https://<api>/api/v1/webhooks/payin/paystack` / `…/flutterwave`. Fees and the intent TTL are admin settings
+(`PATCH /api/v1/admin/settings/{key}`: `CONTRIBUTION_PROCESSING_FEE_FIXED`, `CONTRIBUTION_PROCESSING_FEE_PERCENT`,
+`CONTRIBUTION_FEE_ABSORBED`, `PAYMENT_INTENT_TTL_MINUTES`). Run `composer payments:expire` from cron every few minutes.
+
+**Local without keys:** `APP_ENV=local PAYIN_HTTP_SIMULATOR=1` fakes both providers (refused outside local/testing).
+The old self-declared CASH path (`PAYMENT_GATE=DECLARED`) is kept only for local/test runs — the member web of
+Phase 7 still uses it until the pay-contribution screen is built (UI follow-on).
+
+Design, decisions and open questions: [`PHASE3B_NOTES.md`](PHASE3B_NOTES.md).
+
 ## Progression, payouts & reinsertion (Phase 4)
 
 After every Board Contribution placed **with a referral code**, a `BoardProgressionJob` runs the
@@ -191,6 +220,7 @@ unless `APP_ENV` is `local`/`testing`, whatever `DOCS_ENABLED` says.
 composer evidence:phase0   # = php bin/phase0-evidence.php → ../evidence/phase0/*.txt, exit 0 = PASS
 composer evidence:phase2   # = php bin/phase2-evidence.php (needs `composer serve` running) → ../evidence/phase2/
 composer evidence:phase3   # = php bin/phase3-evidence.php (needs `composer serve` running) → ../evidence/phase3/
+composer evidence:phase3b  # = php bin/phase3b-evidence.php (needs a simulator server; see the script header) → ../evidence/phase3b/
 composer evidence:phase4   # = php bin/phase4-evidence.php → runs T1–T5, copies tests/REPORT.md + log to ../evidence/phase4/
 composer evidence:phase5   # = php bin/phase5-evidence.php → role matrix, IDOR, OpenAPI contract → ../evidence/phase5/
 ```
@@ -202,6 +232,7 @@ composer db:migrate    # php bin/db.php migrate — apply pending migrations
 composer db:seed       # php bin/db.php seed    — system_setting (idempotent)
 composer db:verify     # php bin/db.php verify  — Phase 1 gate checks, exit 1 on any FAIL
 composer db:status     # php bin/db.php status
+composer payments:expire  # Phase 3B: PENDING pay-in intents past ExpiresAt → EXPIRED (cron)
 ```
 
 ## Database (Phase 1)

@@ -1,0 +1,15 @@
+PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.2.9
+Configuration: C:\laragon\www\digital-adashe.io\.claude\worktrees\mystifying-jennings-58efbf\backend\phpunit.xml
+
+...............................................................  63 / 267 ( 23%)
+............................................................... 126 / 267 ( 47%)
+............................................................... 189 / 267 ( 70%)
+............................................................... 252 / 267 ( 94%)
+...............                                                 267 / 267 (100%)
+
+Time: 04:28.829, Memory: 28.00 MB
+
+OK, but there were issues!
+Tests: 267, Assertions: 8603, PHPUnit Deprecations: 1.

@@ -1,0 +1,44 @@
+# Phase 3B DB rows written by bin/phase3b-evidence.php — 2026-12-04T20:54Z
+
+## payment_intent (3 rows)
+Id | Member | Provider | Method | Amount | FeeAmount | TotalAmount | Status | FailureReason | BcId | ExpiresAt | CompletedAt
+1 | 2 | paystack | card | 5000.00 | 125.00 | 5125.00 | SUCCESS | NULL | 1 | 2026-12-04 21:24:45.519 | 2026-12-04 20:54:45.927
+2 | 3 | flutterwave | bank_transfer | 5000.00 | 125.00 | 5125.00 | SUCCESS | NULL | 2 | 2026-12-04 21:24:47.254 | 2026-12-04 20:54:47.487
+3 | 4 | paystack | card | 5000.00 | 125.00 | 5125.00 | FAILED | AMOUNT_MISMATCH | NULL | 2026-12-04 21:24:48.415 | 2026-12-04 20:54:48.533
+
+## ledger_entry (pay-in references of this run) (6 rows)
+Id | Member | Direction | TxnType | Amount | FeeAmount | NetAmount | BalanceAfter | ReferenceType | ReferenceId
+1 | 2 | CREDIT | CONTRIBUTION_PAYIN | 5125.00 | 125.00 | 5000.00 | 5125.00 | PAYMENT_INTENT | 1
+2 | 2 | DEBIT | FEE | 125.00 | 0.00 | 125.00 | 5000.00 | PAYMENT_INTENT | 1
+3 | 2 | DEBIT | CONTRIBUTION_SETTLEMENT | 5000.00 | 0.00 | 5000.00 | 0.00 | PAYMENT_INTENT | 1
+4 | 3 | CREDIT | CONTRIBUTION_PAYIN | 5125.00 | 125.00 | 5000.00 | 5125.00 | PAYMENT_INTENT | 2
+5 | 3 | DEBIT | FEE | 125.00 | 0.00 | 125.00 | 5000.00 | PAYMENT_INTENT | 2
+6 | 3 | DEBIT | CONTRIBUTION_SETTLEMENT | 5000.00 | 0.00 | 5000.00 | 0.00 | PAYMENT_INTENT | 2
+
+## contribution_payment (2 rows)
+Id | BcId | Member | Amount | PaymentMethod | Status | PaymentIntentId
+1 | 1 | 2 | 5000.00 | CARD | CONFIRMED | 1
+2 | 2 | 3 | 5000.00 | BANK_TRANSFER | CONFIRMED | 2
+
+## board_contribution + placement (2 rows)
+Id | Member | Status | ContributionStatus | ReferralCode | ReferredByBcId | PlacementParentBcId | HasReferred | Mode | Side
+1 | 2 | ACTIVE | RECEIVED | 77TRPVUKM3 | NULL | NULL | 1 | ROOT | NULL
+2 | 3 | ACTIVE | RECEIVED | KPFMFZAFQ6 | 1 | 1 | 0 | REFERRAL | LEFT
+
+## audit_log actions of this run (8 rows)
+Action | ActorType | N
+BC_CREATED | MEMBER | 2
+PAYMENT_AMOUNT_MISMATCH | SYSTEM | 1
+PAYMENT_INITIATED | MEMBER | 3
+PAYMENT_SUCCEEDED | MEMBER | 1
+PAYMENT_SUCCEEDED | SYSTEM | 1
+PAYMENT_WEBHOOK_REJECTED | SYSTEM | 1
+PLACEMENT | SYSTEM | 2
+REFERRAL_ASSIGNED | SYSTEM | 1
+
+## notification templates queued in this run (3 rows)
+TemplateKey | Status | N
+auth.welcome | FAILED | 3
+bc.created | FAILED | 2
+payment.received | FAILED | 2
+

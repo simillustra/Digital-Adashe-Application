@@ -67,7 +67,10 @@
       "php bin/e2e-journey.php"
     ],
     "check:production": "php bin/check-production-config.php",
-    "report:phase9": "php bin/phase9-report.php"
+    "report:phase9": "php bin/phase9-report.php",
+    "test:phase3b": "phpunit --filter \"PayInApiTest|PayInAdaptersTest\"",
+    "evidence:phase3b": "php bin/phase3b-evidence.php",
+    "payments:expire": "php bin/payments-expire.php"
   },
   "minimum-stability": "stable",
   "prefer-stable": true,
@@ -86,7 +89,10 @@
     "test:phase9": "Phase 9 suites: E2E journeys, IDOR, auth rate limits, role matrix, audit coverage, production config, schema review",
     "e2e:journey": "Black-box E2E journey over HTTP (needs E2E_BASE_URL, E2E_SUPER_*, E2E_ALLOW_WRITES=1; throwaway DB only)",
     "check:production": "Check the production environment before a deploy (exit 1 on any FAIL)",
-    "report:phase9": "Build ../E2E_REPORT.md from ../evidence/phase9"
+    "report:phase9": "Build ../E2E_REPORT.md from ../evidence/phase9",
+    "test:phase3b": "Phase 3B pay-in tests (simulated Paystack / Flutterwave)",
+    "evidence:phase3b": "Phase 3B HTTP evidence against a simulator server (see the script header) -> ../evidence/phase3b",
+    "payments:expire": "Expire PENDING pay-in intents past ExpiresAt (run from cron)"
   },
   "config": {
     "sort-packages": true,

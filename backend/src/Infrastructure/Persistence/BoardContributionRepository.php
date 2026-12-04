@@ -174,13 +174,14 @@ final class BoardContributionRepository implements TreeReader
         return (int) $this->pdo->lastInsertId();
     }
 
-    public function insertPayment(string $uuid, int $bcId, int $personalIdentityId, string $method, ?string $reference, string $now): int
+    public function insertPayment(string $uuid, int $bcId, int $personalIdentityId, string $method, ?string $reference, string $now,
+                                  ?int $paymentIntentId = null): int
     {
         $this->pdo->prepare(
             "INSERT INTO contribution_payment (Uuid, BoardContributionId, PersonalIdentityId, Amount, PaymentMethod,
-                 PaymentReference, Status, ConfirmedAt, CreatedAt)
-             VALUES (?, ?, ?, 5000.00, ?, ?, 'CONFIRMED', ?, ?)"
-        )->execute([$uuid, $bcId, $personalIdentityId, $method, $reference, $now, $now]);
+                 PaymentReference, PaymentIntentId, Status, ConfirmedAt, CreatedAt)
+             VALUES (?, ?, ?, 5000.00, ?, ?, ?, 'CONFIRMED', ?, ?)"
+        )->execute([$uuid, $bcId, $personalIdentityId, $method, $reference, $paymentIntentId, $now, $now]);
         return (int) $this->pdo->lastInsertId();
     }
 

@@ -19,6 +19,18 @@ use Adashe\Application\Auth\AuthService;
 use Adashe\Application\Auth\AuthValidator;
 use Adashe\Application\Board\BoardContributionService;
 use Adashe\Application\Board\DeclaredPaymentGate;
+use Adashe\Application\Board\PaymentIntentGate;
+use Adashe\Application\Payment\ContributionQuoteService;
+use Adashe\Application\Payment\PayInAdapterRegistry;
+use Adashe\Application\Payment\PaymentService;
+use Adashe\Http\Controller\PaymentController;
+use Adashe\Infrastructure\Payment\FlutterwavePayInAdapter;
+use Adashe\Infrastructure\Payment\HttpTransport;
+use Adashe\Infrastructure\Payment\PaystackPayInAdapter;
+use Adashe\Infrastructure\Payment\SimulatedPayInTransport;
+use Adashe\Infrastructure\Payment\StreamHttpTransport;
+use Adashe\Infrastructure\Persistence\LedgerRepository;
+use Adashe\Infrastructure\Persistence\PaymentIntentRepository;
 use Adashe\Application\Board\BoardProgressionJob;
 use Adashe\Application\Member\MemberBenefitService;
 use Adashe\Application\Member\MemberReadService;
@@ -83,12 +95,13 @@ final class Application implements RequestHandlerInterface
     public readonly QueueInterface $queue;
     public readonly Notifier $notifier;
     public readonly ProgressionService $progression;
+    public readonly PaymentService $payments;
     private readonly RequestHandlerInterface $pipeline;
 
     /**
      * @param array{pdo?:PDO,clock?:ClockInterface,mail_transport?:Closure,queue?:'sync'|'deferred',
      *              rate_limiter?:RateLimiterInterface,error_logger?:Closure,adapters?:list<\Adashe\Notifications\NotificationAdapterInterface>,
-     *              contribution_gate?:\Adashe\Application\Board\ContributionGate} $overrides
+     *              contribution_gate?:\Adashe\Application\Board\ContributionGate,payin_http?:HttpTransport} $overrides
      */
     public function __construct(private readonly Config $config, array $overrides = [])
     {
@@ -162,13 +175,51 @@ final class Application implements RequestHandlerInterface
             $config->string('PASSWORD_RESET_URL', $config->string('APP_URL', 'http://localhost:8080') . '/reset-password'),
         );
         $controller = new AuthController($auth, $responder);
-        $bcController = new BoardContributionController(
-            new BoardContributionService($pdo, $bcRepository, new IdempotencyRepository($pdo), $audit, $notifier, $clock,
-                queue: $this->queue,
-                // Payment gate (Domain Rules §2): DeclaredPaymentGate until the Pay-In phase; tests may inject one.
-                gate: $overrides['contribution_gate'] ?? new DeclaredPaymentGate($bcRepository)),
-            $responder,
-        );
+
+        // --- Phase 3B: contribution payment gate + pay-in (Payments PRD §2–§3, Domain Rules §2)
+        $appEnv = strtolower($config->string('APP_ENV', 'production'));
+        $devOnly = in_array($appEnv, ['local', 'testing'], true);
+        $gateMode = strtoupper($config->string('PAYMENT_GATE', 'PAYMENT_INTENT'));
+        if (!in_array($gateMode, ['PAYMENT_INTENT', 'DECLARED'], true)) {
+            throw new \RuntimeException("PAYMENT_GATE must be PAYMENT_INTENT or DECLARED, got $gateMode.");
+        }
+        if ($gateMode === 'DECLARED' && !$devOnly) {
+            throw new \RuntimeException('PAYMENT_GATE=DECLARED (self-declared payments) is only allowed with APP_ENV=local or testing.');
+        }
+        $intentRepository = new PaymentIntentRepository($pdo);
+        $ledgerRepository = new LedgerRepository($pdo);
+        $bcService = new BoardContributionService($pdo, $bcRepository, new IdempotencyRepository($pdo), $audit, $notifier, $clock,
+            queue: $this->queue,
+            // Production: PaymentIntentGate (a provider-confirmed payment_intent). Tests may inject a gate.
+            gate: $overrides['contribution_gate'] ?? ($gateMode === 'DECLARED'
+                ? new DeclaredPaymentGate($bcRepository)
+                : new PaymentIntentGate($intentRepository, $ledgerRepository)));
+        $bcController = new BoardContributionController($bcService, $responder);
+
+        $payinHttp = $overrides['payin_http'] ?? null;
+        if ($payinHttp === null && $config->bool('PAYIN_HTTP_SIMULATOR', false)) {
+            if (!$devOnly) {
+                throw new \RuntimeException('PAYIN_HTTP_SIMULATOR is only allowed with APP_ENV=local or testing.');
+            }
+            $store = $config->optional('PAYIN_SIMULATOR_STORE');
+            $payinHttp = new SimulatedPayInTransport($clock, $store === '' ? null : $store, $config->bool('PAYIN_SIMULATOR_AUTO_APPROVE', false));
+        }
+        $payinHttp ??= new StreamHttpTransport();
+        // A provider is enabled when its secrets are in the environment (never in git, Payments PRD §2.4).
+        $payinAdapters = [];
+        if ($config->optional('PAYSTACK_SECRET_KEY') !== '') {
+            $payinAdapters[] = new PaystackPayInAdapter($config->optional('PAYSTACK_SECRET_KEY'), $payinHttp,
+                $config->string('PAYSTACK_BASE_URL', 'https://api.paystack.co'));
+        }
+        if ($config->optional('FLUTTERWAVE_SECRET_KEY') !== '' && $config->optional('FLUTTERWAVE_SECRET_HASH') !== '') {
+            $payinAdapters[] = new FlutterwavePayInAdapter($config->optional('FLUTTERWAVE_SECRET_KEY'), $config->optional('FLUTTERWAVE_SECRET_HASH'),
+                $payinHttp, $config->string('FLUTTERWAVE_BASE_URL', 'https://api.flutterwave.com/v3'));
+        }
+        $callback = $config->optional('PAYIN_CALLBACK_URL');
+        $this->payments = new PaymentService($pdo, $intentRepository, $ledgerRepository, $bcRepository, $bcService,
+            new PayInAdapterRegistry($payinAdapters), new ContributionQuoteService($pdo), $audit, $notifier, $clock,
+            $this->queue, $callback === '' ? null : $callback);
+        $paymentController = new PaymentController($this->payments, $responder);
 
         // --- routes (Detailed Endpoints PRD §2) with their protections
         $authLimit = $config->int('RATE_LIMIT_AUTH_PER_MINUTE', 10);   // REQ-SEC-03
@@ -203,6 +254,18 @@ final class Application implements RequestHandlerInterface
         $this->router->add('GET', "/api/v1/board-contributions/$uuid", $bcController->show(...), [$authenticate, $perUser]);
         $this->router->add('GET', "/api/v1/board-contributions/$uuid/status", $bcController->status(...), [$authenticate, $perUser]);
         $this->router->add('GET', '/api/v1/me/board-contributions', $bcController->mine(...), [$authenticate, $perUser]);
+
+        // Contribution pay-in (Payments PRD §7.1) — Phase 3B, ADDITIVE to api-v1.0.
+        // initiate is throttled like the auth endpoints (PRD §10 "Rate limit … initiate"); webhooks per source IP.
+        $perUserPayIn = new RateLimitMiddleware($limiter, 'payments.initiate', $authLimit, 60,
+            fn(ServerRequestInterface $r) => ['user:' . $r->getAttribute(AuthContext::ATTRIBUTE)->personalIdentityId]);
+        $perIpWebhook = new RateLimitMiddleware($limiter, 'webhooks.payin', $config->int('RATE_LIMIT_WEBHOOK_PER_MINUTE', 300), 60,
+            fn(ServerRequestInterface $r) => ['ip:' . RateLimitMiddleware::clientIp($r)]);
+        $this->router->add('POST', '/api/v1/payments/contribution/quote', $paymentController->quote(...), [$authenticate, $perUser]);
+        $this->router->add('POST', '/api/v1/payments/contribution/initiate', $paymentController->initiate(...), [$authenticate, $perUserPayIn]);
+        $this->router->add('GET', "/api/v1/payments/intents/$uuid", $paymentController->show(...), [$authenticate, $perUser]);
+        $this->router->add('POST', "/api/v1/payments/intents/$uuid/verify", $paymentController->verify(...), [$authenticate, $perUser]);
+        $this->router->add('POST', '/api/v1/webhooks/payin/{provider:[a-z_]{2,30}}', $paymentController->webhook(...), [$perIpWebhook]);
 
         // Member endpoints for the member web (Phase 7) — ADDITIVE to api-v1.0 (PHASE7_NOTES §1).
         // Detailed Endpoints PRD §3–§4 + API-First PRD §4 catalogue (GET/PATCH /me); password + benefits by owner decision.

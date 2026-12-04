@@ -11,7 +11,7 @@ use PHPUnit\Framework\TestCase;
  * API-First PRD §7 contract test: every template key must render without PHP
  * errors for a full sample data set. Phase 2: auth.welcome, auth.password_reset;
  * Phase 3: bc.created. Phase 4: board.graduated, payout.credited, reinsertion.completed.
- * Phase 5: kyc.verified, kyc.rejected, benefit.claim_update, security.alert.
+ * Phase 5: kyc.verified, kyc.rejected, benefit.claim_update, security.alert. Phase 3B: payment.received, payment.failed.
  */
 final class TemplateContractTest extends TestCase
 {
@@ -35,6 +35,10 @@ final class TemplateContractTest extends TestCase
         'security.alert' => ['Title' => 'Suspicious login spike', 'Category' => 'CYBER', 'Severity' => 'CRITICAL',
                              'Description' => 'Many failed logins from one ASN.', 'ReportedBy' => 'Adaobi Okonkwo',
                              'IncidentUuid' => '00000000-0000-4000-8000-000000000001'],
+        // Phase 3B
+        'payment.received' => ['FullName' => 'Adaobi Okonkwo', 'Amount' => '₦5,075.00', 'Provider' => 'Paystack',
+                               'Reference' => 'DA-0123456789ABCDEF0123456789ABCDEF'],
+        'payment.failed' => ['FullName' => 'Adaobi Okonkwo', 'Amount' => '₦5,075.00', 'Reason' => 'The payment provider reported that the payment failed.'],
     ];
 
     private function renderer(): TemplateRenderer

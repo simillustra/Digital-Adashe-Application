@@ -51,6 +51,17 @@ final class ProductionConfigCheck
         $add($bool('NOTIFY_EMAIL_ENABLED', true), self::WARN, 'NOTIFY_EMAIL_ENABLED', 'members get no emails while false');
         $add(($get('QUEUE_DRIVER') ?: 'deferred') === 'deferred', self::WARN, 'QUEUE_DRIVER', 'deferred: emails and progression run after the response');
 
+        // Phase 3B pay-in: real payments only, real keys, no simulator.
+        $add(in_array(strtoupper($get('PAYMENT_GATE') ?: 'PAYMENT_INTENT'), ['PAYMENT_INTENT'], true), self::FAIL, 'PAYMENT_GATE',
+            'PAYMENT_INTENT (or unset): a Board Contribution needs a provider-confirmed payment; DECLARED is a local/test stub');
+        $add(!$bool('PAYIN_HTTP_SIMULATOR', false), self::FAIL, 'PAYIN_HTTP_SIMULATOR', 'the pay-in simulator must never run in production');
+        $add($get('PAYSTACK_SECRET_KEY') !== '' || ($get('FLUTTERWAVE_SECRET_KEY') !== '' && $get('FLUTTERWAVE_SECRET_HASH') !== ''), self::WARN,
+            'PAYSTACK_* / FLUTTERWAVE_*', 'no pay-in provider configured: members cannot pay contributions');
+        $add(!str_starts_with($get('PAYSTACK_SECRET_KEY'), 'sk_test_') && !str_contains($get('FLUTTERWAVE_SECRET_KEY'), '_TEST'), self::WARN,
+            'PAYSTACK_SECRET_KEY / FLUTTERWAVE_SECRET_KEY', 'sandbox (test) keys in production: payments will not be real');
+        $add($get('PAYIN_CALLBACK_URL') === '' || str_starts_with($get('PAYIN_CALLBACK_URL'), 'https://'), self::FAIL, 'PAYIN_CALLBACK_URL',
+            'https:// member web page the provider returns to after checkout');
+
         $auth = (int) ($get('RATE_LIMIT_AUTH_PER_MINUTE') ?: '10');
         $api = (int) ($get('RATE_LIMIT_API_PER_MINUTE') ?: '120');
         $add($auth >= 1 && $auth <= 10, self::FAIL, 'RATE_LIMIT_AUTH_PER_MINUTE', 'REQ-SEC-03: at most 10 per minute');

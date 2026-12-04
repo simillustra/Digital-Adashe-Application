@@ -50,7 +50,8 @@ final class OpenApiContractTest extends ApiTestCase
         sort($documented);
         sort($routed);
         $this->assertSame($routed, $documented);
-        $this->assertCount(67, $routed, '7 auth + 4 board-contribution + 39 admin + 2 health (api-v1.0) + 15 member (Phase 7, additive)');
+        $this->assertCount(72, $routed, '7 auth + 4 board-contribution + 39 admin + 2 health (api-v1.0) + 15 member (Phase 7, additive)'
+            . ' + 5 payments (Phase 3B, additive)');
     }
 
     /** api-v1.0 is frozen: additive changes only. Every operation listed at the freeze must still be documented and routed. */
@@ -63,10 +64,16 @@ final class OpenApiContractTest extends ApiTestCase
         foreach ($frozen as $op) {
             $this->assertContains($op, $documented, "$op was removed — api-v1.0 is frozen (additive changes only)");
         }
-        // every Phase 7 member route is a member route (BearerAuth), never public
+        // every route added after the freeze is a member route (BearerAuth), never public — except the Phase 3B
+        // provider webhook, whose authentication is the provider signature (documented with `security: []`).
+        $publicByDesign = ['POST /api/v1/webhooks/payin/{provider}'];
+        $ops = self::operations();
+        foreach ($publicByDesign as $op) {
+            $this->assertStringContainsString('security: []', $ops[$op] ?? '', "$op must be documented as public");
+        }
         foreach ($this->app->router->routeList() as $r) {
             $key = $r['method'] . ' ' . preg_replace('#\{(\w+):(?:[^{}]|\{\d+(?:,\d*)?\})+\}#', '{$1}', $r['path']);
-            if (!in_array($key, $frozen, true) && str_starts_with($r['path'], '/api/v1/')) {
+            if (!in_array($key, $frozen, true) && !in_array($key, $publicByDesign, true) && str_starts_with($r['path'], '/api/v1/')) {
                 $this->assertSame('member', $r['auth'], "$key must require a member token");
             }
         }

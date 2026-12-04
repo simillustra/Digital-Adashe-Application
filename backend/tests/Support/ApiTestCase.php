@@ -57,10 +57,12 @@ abstract class ApiTestCase extends TestCase
 
     /** @param array<string,string> $configOverrides */
     protected function boot(?RateLimiterInterface $limiter = null, string $queue = 'sync', array $configOverrides = [],
-                            ?\Adashe\Application\Board\ContributionGate $contributionGate = null): void
+                            ?\Adashe\Application\Board\ContributionGate $contributionGate = null,
+                            ?\Adashe\Infrastructure\Payment\HttpTransport $payinHttp = null): void
     {
         $this->app = new Application(self::config($configOverrides), array_filter([
             'contribution_gate' => $contributionGate,
+            'payin_http' => $payinHttp,
         ]) + [
             'pdo' => self::$pdo,
             'clock' => $this->clock,
@@ -77,6 +79,8 @@ abstract class ApiTestCase extends TestCase
     /** @param array<string,string> $overrides */
     protected static function config(array $overrides = []): Config
     {
+        // A test that boots as production gets the production gate (DECLARED is refused outside local/testing).
+        $env = $overrides['APP_ENV'] ?? 'testing';
         return Config::fromArray($overrides + [
             'APP_ENV' => 'testing',
             'APP_URL' => 'http://localhost:8080',
@@ -86,6 +90,9 @@ abstract class ApiTestCase extends TestCase
             'PASSWORD_RESET_TTL_MINUTES' => '60',
             'PASSWORD_RESET_URL' => 'http://localhost:4200/reset-password',
             'MAIL_FROM' => 'noreply@digitaladashe.local',
+            // Phase 3B: the production gate is PAYMENT_INTENT (a provider-confirmed pay-in). Tests whose subject is
+            // not payment (Phases 3–9) keep the self-declared CASH path; PayInApiTest boots with PAYMENT_INTENT.
+            'PAYMENT_GATE' => in_array($env, ['local', 'testing'], true) ? 'DECLARED' : 'PAYMENT_INTENT',
             // Cheaper Argon2id for test speed; algorithm is still Argon2id.
             'ARGON2_MEMORY_COST' => '8192',
             'ARGON2_TIME_COST' => '1',

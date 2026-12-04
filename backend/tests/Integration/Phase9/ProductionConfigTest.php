@@ -112,17 +112,21 @@ final class ProductionConfigTest extends ApiTestCase
             'JWT_SECRET' => base64_encode(random_bytes(48)), 'JWT_AUDIENCE' => 'digital-adashe-api', 'JWT_ADMIN_AUDIENCE' => 'digital-adashe-admin',
             'DB_USERNAME' => 'adashe_app', 'DB_PASSWORD' => 'x' . bin2hex(random_bytes(8)), 'PASSWORD_RESET_URL' => 'https://app.digitaladashe.ng/reset-password',
             'MAIL_FROM' => 'noreply@digitaladashe.ng', 'QUEUE_DRIVER' => 'deferred', 'RATE_LIMIT_AUTH_PER_MINUTE' => '10',
-            'TRUSTED_PROXIES' => '10.0.0.0/8', 'SECURITY_ALERT_EMAILS' => 'security@digitaladashe.ng'];
+            'TRUSTED_PROXIES' => '10.0.0.0/8', 'SECURITY_ALERT_EMAILS' => 'security@digitaladashe.ng',
+            // Phase 3B: a live pay-in provider, real gate, https return page
+            'PAYSTACK_SECRET_KEY' => 'sk_live_' . bin2hex(random_bytes(10)), 'PAYIN_CALLBACK_URL' => 'https://app.digitaladashe.ng/payments/return'];
         $ok = ProductionConfigCheck::run($good);
         $this->assertFalse(ProductionConfigCheck::failed($ok), json_encode(array_filter($ok, fn($f) => $f['level'] !== 'PASS')));
         $this->assertSame([], array_values(array_filter($ok, fn($f) => $f['level'] === 'WARN')), 'a complete production env has no warnings');
 
         $bad = ['APP_ENV' => 'local', 'APP_DEBUG' => 'true', 'APP_URL' => 'http://localhost:8080', 'JWT_SECRET' => 'change-me-to-a-long-random-string',
             'DB_USERNAME' => 'root', 'DB_PASSWORD' => '', 'PASSWORD_RESET_URL' => 'http://localhost:4300/reset-password', 'MAIL_FROM' => 'noreply@digitaladashe.local',
-            'RATE_LIMIT_AUTH_PER_MINUTE' => '200', 'ARGON2_MEMORY_COST' => '8192', 'TRUSTED_PROXIES' => '0.0.0.0/0', 'DOCS_ENABLED' => 'true'];
+            'RATE_LIMIT_AUTH_PER_MINUTE' => '200', 'ARGON2_MEMORY_COST' => '8192', 'TRUSTED_PROXIES' => '0.0.0.0/0', 'DOCS_ENABLED' => 'true',
+            'PAYMENT_GATE' => 'DECLARED', 'PAYIN_HTTP_SIMULATOR' => '1', 'PAYIN_CALLBACK_URL' => 'http://localhost:4300/payments/return'];
         $failed = array_column(array_filter(ProductionConfigCheck::run($bad), fn($f) => $f['level'] === 'FAIL'), 'key');
         foreach (['APP_ENV', 'APP_DEBUG', 'APP_URL', 'JWT_SECRET', 'DB_USERNAME', 'DB_PASSWORD', 'PASSWORD_RESET_URL', 'MAIL_FROM',
-                  'RATE_LIMIT_AUTH_PER_MINUTE', 'ARGON2_*', 'TRUSTED_PROXIES', 'JWT_AUDIENCE / JWT_ADMIN_AUDIENCE'] as $key) {
+                  'RATE_LIMIT_AUTH_PER_MINUTE', 'ARGON2_*', 'TRUSTED_PROXIES', 'JWT_AUDIENCE / JWT_ADMIN_AUDIENCE',
+                  'PAYMENT_GATE', 'PAYIN_HTTP_SIMULATOR', 'PAYIN_CALLBACK_URL'] as $key) {
             $this->assertContains($key, $failed, "$key must FAIL");
         }
         // the development .env.example must never pass as production

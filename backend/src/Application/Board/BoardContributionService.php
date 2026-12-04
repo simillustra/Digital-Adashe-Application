@@ -77,7 +77,9 @@ final class BoardContributionService
             throw ApiException::validation(['Idempotency-Key' => ['The Idempotency-Key header is required and must be a UUID.']]);
         }
         $in = $this->validateCreate($input);
-        $requestHash = hash('sha256', json_encode(['POST', self::CREATE_PATH, $in], JSON_THROW_ON_ERROR));
+        // PaymentIntentUuid joins the hash only when given, so keys stored before Phase 3B still replay.
+        $hashed = $in['PaymentIntentUuid'] === null ? array_diff_key($in, ['PaymentIntentUuid' => 1]) : $in;
+        $requestHash = hash('sha256', json_encode(['POST', self::CREATE_PATH, $hashed], JSON_THROW_ON_ERROR));
 
         // Lock order: placement lock FIRST, then row locks -> no lock-order deadlocks.
         // Every create places the BC now (referral or auto-assign), so every create takes the lock.
@@ -97,70 +99,25 @@ final class BoardContributionService
             }
 
             // 2. KYC gate (REQ-API-BC-01; Domain Rules §2 step 2).
-            $me = $this->lockIdentity($auth->personalIdentityId);
-            if ($me['KycStatus'] !== 'VERIFIED') {
-                throw ApiException::forbidden('KYC verification is required before creating a Board Contribution.');
-            }
+            $me = $this->lockVerifiedIdentity($auth->personalIdentityId);
 
             // 3. Sponsor: referral code (400 if invalid/inactive) or automatic assignment (Domain Rules §4).
             $decision = $this->referrals->resolveSponsor($in['ReferralCode'], $auth->personalIdentityId);
 
             // 4. Payment gate: nothing is created or placed unless the payment is SUCCESS (Domain Rules §2).
-            $this->gate->assertPaid($auth->personalIdentityId, $in['PaymentMethod'], $in['PaymentReference']);
+            $paid = $this->gate->assertPaid($auth->personalIdentityId, $in['PaymentMethod'], $in['PaymentReference'], $in['PaymentIntentUuid']);
 
-            // 5. Create BC + payment + referral side-effects + totals.
-            //    Only a code the member typed is a referral: auto-assign never sets ReferredByBcId / HasReferred.
-            $referredBy = $decision->referredByBcId();
-            $uuid = Random::uuid();
-            $code = $this->newReferralCode();
-            $bcId = $this->bcs->insert($uuid, $auth->personalIdentityId, $code, $referredBy, $now);
-            $this->bcs->insertPayment(Random::uuid(), $bcId, $auth->personalIdentityId, $in['PaymentMethod'], $in['PaymentReference'], $now);
-            if ($referredBy !== null) {
-                $this->bcs->markReferrerAndRecordEvent($referredBy, $bcId, $now);
-            }
-            $this->bcs->addToTotalContributed($auth->personalIdentityId, $now);
-            $this->audit->log('MEMBER', $auth->personalIdentityId, 'BC_CREATED', 'board_contribution', $bcId, null, [
-                'ReferredByBcId' => $referredBy,
-                'PaymentMethod' => $in['PaymentMethod'],
-                'ContributionAmount' => self::CONTRIBUTION_AMOUNT,
-            ], $ip, $userAgent);
-
-            // 6. Placement: direct child of the sponsor, or breadth-first spillover (Domain Rules §5.1).
-            $placement = $this->placement->place($bcId, $auth->personalIdentityId, $decision, $now, $ip, $userAgent);
+            // 5–6. Create BC + payment + referral side-effects + totals + placement + bc.created email.
+            $made = $this->createAndPlace($me, $decision, $paid, $now, $ip, $userAgent);
+            $bcId = $made['bcId'];
+            $placement = $made['placement'];
+            $this->gate->consumed($paid, $bcId, $now);
 
             // 7. Response (stored verbatim for idempotent replay).
-            $created = $this->bcs->findByUuid($uuid);
-            $body = self::encode(['data' => [
-                'Uuid' => $created['Uuid'],
-                'ReferralCode' => $created['ReferralCode'],
-                'CycleNumber' => (int) $created['CycleNumber'],
-                'CurrentLevel' => $created['CurrentLevel'],
-                'BoardName' => $created['BoardName'],
-                'Status' => $created['Status'],
-                'ContributionStatus' => $created['ContributionStatus'],
-                'ContributionAmount' => (float) $created['ContributionAmount'],
-                'CreatedAt' => DbTime::iso($created['CreatedAt']),
-            ]]);
+            $created = $made['bc'];
+            $uuid = $created['Uuid'];
+            $body = self::encode(['data' => self::createdView($created)]);
             $this->idempotency->complete($auth->personalIdentityId, $key, 201, $body, $uuid);
-
-            // 8. bc.created email (API-First PRD §2.6 "Board Contribution activated").
-            if (!empty($me['Email'])) {
-                $this->notifier->queue($auth->personalIdentityId, new NotificationMessage(
-                    channel: 'email',
-                    to: (string) $me['Email'],
-                    templateKey: 'bc.created',
-                    templateData: [
-                        'FullName' => $me['FullName'],
-                        'ReferralCode' => $created['ReferralCode'],
-                        'BoardName' => $created['BoardName'],
-                        'CycleNumber' => (int) $created['CycleNumber'],
-                        'ContributionAmount' => '₦' . number_format(self::CONTRIBUTION_AMOUNT, 2),
-                        'Subject' => 'Your Board Contribution is active',
-                    ],
-                    subject: 'Your Board Contribution is active',
-                    meta: ['board_contribution_id' => $bcId],
-                ), 'Board Contribution activated.');
-            }
 
             $this->pdo->commit();
         } catch (Throwable $e) {
@@ -181,6 +138,97 @@ final class BoardContributionService
             $this->queue->push(new BoardProgressionJob($bcId));
         }
         return ['status' => 201, 'body' => $body, 'replayed' => false];
+    }
+
+    /**
+     * Phase 3B settlement path (Payments PRD §3.2 step 6, Domain Rules §3 step 5): a pay-in has just become
+     * SUCCESS, so create the Board Contribution and place it. The CALLER owns the transaction and already
+     * holds the placement lock (PaymentService::settle), so payment + BC + placement commit together.
+     *
+     * @return array{bcId:int,bc:array<string,mixed>,placement:\Adashe\Domain\Board\PlacementResult}
+     * @throws ApiException 403 (KYC no longer VERIFIED), 400/422 (referral code), 422 (no placement slot)
+     */
+    public function createForPayment(int $personalIdentityId, ?string $referralCode, PaidContribution $paid, string $now,
+                                     ?string $ip = null, ?string $userAgent = null): array
+    {
+        $me = $this->lockVerifiedIdentity($personalIdentityId);
+        $code = $referralCode === null || trim($referralCode) === '' ? null : ReferralCodeGenerator::normalise($referralCode);
+        $decision = $this->referrals->resolveSponsor($code, $personalIdentityId);
+        return $this->createAndPlace($me, $decision, $paid, $now, $ip, $userAgent);
+    }
+
+    /** Validates a referral code at pay-in initiate time, so a bad code fails BEFORE the member pays. */
+    public function assertReferralCodeUsable(int $personalIdentityId, string $referralCode): void
+    {
+        $this->referrals->resolveSponsor(ReferralCodeGenerator::normalise($referralCode), $personalIdentityId);
+    }
+
+    /**
+     * Steps 5–6 of the join flow, shared by POST /board-contributions and the pay-in settlement.
+     * Same effects as sp_CreateBoardContribution (BC, CONFIRMED contribution_payment, referral side
+     * effects, TotalContributed, BC_CREATED audit) followed by PlacementService::place and bc.created.
+     *
+     * @param array<string,mixed> $me locked personal_identity row
+     * @return array{bcId:int,bc:array<string,mixed>,placement:\Adashe\Domain\Board\PlacementResult}
+     */
+    private function createAndPlace(array $me, \Adashe\Domain\Board\SponsorDecision $decision, PaidContribution $paid,
+                                    string $now, ?string $ip, ?string $userAgent): array
+    {
+        $identityId = (int) $me['Id'];
+        // Only a code the member typed is a referral: auto-assign never sets ReferredByBcId / HasReferred.
+        $referredBy = $decision->referredByBcId();
+        $uuid = Random::uuid();
+        $bcId = $this->bcs->insert($uuid, $identityId, $this->newReferralCode(), $referredBy, $now);
+        $this->bcs->insertPayment(Random::uuid(), $bcId, $identityId, $paid->paymentMethod, $paid->paymentReference, $now, $paid->paymentIntentId);
+        if ($referredBy !== null) {
+            $this->bcs->markReferrerAndRecordEvent($referredBy, $bcId, $now);
+        }
+        $this->bcs->addToTotalContributed($identityId, $now);
+        $created = ['ReferredByBcId' => $referredBy, 'PaymentMethod' => $paid->paymentMethod, 'ContributionAmount' => self::CONTRIBUTION_AMOUNT];
+        if ($paid->paymentIntentId !== null) {
+            $created['PaymentIntentId'] = $paid->paymentIntentId;
+        }
+        $this->audit->log('MEMBER', $identityId, 'BC_CREATED', 'board_contribution', $bcId, null, $created, $ip, $userAgent);
+
+        // Placement: direct child of the sponsor, or breadth-first spillover (Domain Rules §5.1).
+        $placement = $this->placement->place($bcId, $identityId, $decision, $now, $ip, $userAgent);
+        $created = $this->bcs->findByUuid($uuid);
+
+        // bc.created email (API-First PRD §2.6 "Board Contribution activated"; the Payments PRD calls it board.created).
+        if (!empty($me['Email'])) {
+            $this->notifier->queue($identityId, new NotificationMessage(
+                channel: 'email',
+                to: (string) $me['Email'],
+                templateKey: 'bc.created',
+                templateData: [
+                    'FullName' => $me['FullName'],
+                    'ReferralCode' => $created['ReferralCode'],
+                    'BoardName' => $created['BoardName'],
+                    'CycleNumber' => (int) $created['CycleNumber'],
+                    'ContributionAmount' => '₦' . number_format(self::CONTRIBUTION_AMOUNT, 2),
+                    'Subject' => 'Your Board Contribution is active',
+                ],
+                subject: 'Your Board Contribution is active',
+                meta: ['board_contribution_id' => $bcId],
+            ), 'Board Contribution activated.');
+        }
+        return ['bcId' => $bcId, 'bc' => $created, 'placement' => $placement];
+    }
+
+    /** @param array<string,mixed> $bc @return array<string,mixed> */
+    public static function createdView(array $bc): array
+    {
+        return [
+            'Uuid' => $bc['Uuid'],
+            'ReferralCode' => $bc['ReferralCode'],
+            'CycleNumber' => (int) $bc['CycleNumber'],
+            'CurrentLevel' => $bc['CurrentLevel'],
+            'BoardName' => $bc['BoardName'],
+            'Status' => $bc['Status'],
+            'ContributionStatus' => $bc['ContributionStatus'],
+            'ContributionAmount' => (float) $bc['ContributionAmount'],
+            'CreatedAt' => DbTime::iso($bc['CreatedAt']),
+        ];
     }
 
     // ================================================================= reads
@@ -282,12 +330,25 @@ final class BoardContributionService
 
     // =============================================================== helpers
 
-    /** @param array<string,mixed> $in @return array{PaymentMethod:string,PaymentReference:?string,ReferralCode:?string} */
+    /**
+     * PaymentMethod (CASH / BANK_TRANSFER, the declared Phase 3 path) is required unless PaymentIntentUuid names a
+     * SUCCESS pay-in (Phase 3B). With the production gate, a pay-in normally creates the BC by itself; this route
+     * then only consumes a paid intent whose BC could not be created at settlement (PHASE3B_NOTES §4).
+     * @param array<string,mixed> $in
+     * @return array{PaymentMethod:?string,PaymentReference:?string,ReferralCode:?string,PaymentIntentUuid:?string}
+     */
     private function validateCreate(array $in): array
     {
         $errors = [];
+        $intent = $in['PaymentIntentUuid'] ?? null;
+        if ($intent !== null && (!is_string($intent) || !preg_match('/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/', $intent))) {
+            $errors['PaymentIntentUuid'] = ['The PaymentIntentUuid must be a UUID.'];
+            $intent = null;
+        }
+        $intent = $intent === null ? null : strtolower($intent);
+
         $method = $in['PaymentMethod'] ?? null;
-        if (!is_string($method) || !in_array($method, self::PAYMENT_METHODS, true)) {
+        if (($method !== null || $intent === null) && (!is_string($method) || !in_array($method, self::PAYMENT_METHODS, true))) {
             $errors['PaymentMethod'] = ['The PaymentMethod must be one of: ' . implode(', ', self::PAYMENT_METHODS) . '.'];
         }
 
@@ -317,7 +378,11 @@ final class BoardContributionService
         if ($errors !== []) {
             throw ApiException::validation($errors);
         }
-        return ['PaymentMethod' => (string) $method, 'PaymentReference' => $ref, 'ReferralCode' => $code];
+        $out = ['PaymentMethod' => is_string($method) ? $method : null, 'PaymentReference' => $ref, 'ReferralCode' => $code];
+        if ($intent !== null) {
+            $out['PaymentIntentUuid'] = $intent;   // only in the request hash when given (old hashes stay valid)
+        }
+        return $out + ['PaymentIntentUuid' => null];
     }
 
     /** @return array{status:int,body:string,replayed:bool} */
@@ -335,12 +400,16 @@ final class BoardContributionService
         return ['status' => (int) $row['ResponseStatus'], 'body' => (string) $row['ResponseBody'], 'replayed' => true];
     }
 
-    /** @return array<string,mixed> */
-    private function lockIdentity(int $id): array
+    /** Locks the member row and requires KycStatus = VERIFIED (REQ-API-BC-01) — else 403. @return array<string,mixed> */
+    private function lockVerifiedIdentity(int $id): array
     {
         $q = $this->pdo->prepare('SELECT Id, FullName, Email, KycStatus, AccountStatus FROM personal_identity WHERE Id = ? AND DeletedAt IS NULL FOR UPDATE');
         $q->execute([$id]);
-        return $q->fetch() ?: throw ApiException::unauthenticated();
+        $me = $q->fetch() ?: throw ApiException::unauthenticated();
+        if ($me['KycStatus'] !== 'VERIFIED') {
+            throw ApiException::forbidden('KYC verification is required before creating a Board Contribution.');
+        }
+        return $me;
     }
 
     private function newReferralCode(): string

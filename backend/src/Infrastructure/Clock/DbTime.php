@@ -22,4 +22,10 @@ final class DbTime
         }
         return (new DateTimeImmutable($dbValue, new DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.v\Z');
     }
+
+    /** A DATETIME(3) value (stored in UTC) as an immutable UTC date. */
+    public static function parse(string $dbValue): DateTimeImmutable
+    {
+        return new DateTimeImmutable($dbValue, new DateTimeZone('UTC'));
+    }
 }

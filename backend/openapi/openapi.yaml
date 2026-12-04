@@ -35,6 +35,9 @@ info:
     * **RBAC** — every admin route requires one permission; roles are bundles of permissions (see `GET /api/v1/admin/roles`
       and each operation's description). Missing permission → 403. The role is re-read from the database on every request.
     * Rate limits: auth endpoints 10/min per IP (+ per phone/email); authenticated endpoints 120/min per member or staff user.
+    * **Payments (Phase 3B, additive)** — contribution pay-in through Paystack / Flutterwave hosted checkout. A Board
+      Contribution is created and placed only after the provider confirms the payment (signed webhook or server-side verify).
+      `POST /api/v1/webhooks/payin/{provider}` is the only public POST: the provider signature is its authentication.
 servers:
 - url: /
   description: Same host that serves this document (Swagger UI at /api/docs)
@@ -43,6 +46,8 @@ servers:
 tags:
 - name: Auth
 - name: Board Contributions
+- name: Payments
+  description: Contribution pay-in via Paystack / Flutterwave (Phase 3B, Payments PRD §7.1 — additive to api-v1.0)
 - name: Member
   description: Member profile, wallet, payouts, notifications and benefits (Phase 7 — additive to api-v1.0)
 - name: Admin Auth
@@ -3058,6 +3063,229 @@ paths:
           $ref: '#/components/responses/AdminUnauthenticated'
         '403':
           $ref: '#/components/responses/AdminForbidden'
+  /api/v1/payments/contribution/quote:
+    post:
+      tags:
+      - Payments
+      operationId: paymentContributionQuote
+      summary: Quote the contribution pay-in (base + fees)
+      description: |
+        Payments PRD §3.1 / §5. `BaseAmount` is always 5000. `FeeAmount` = `CONTRIBUTION_PROCESSING_FEE_FIXED` +
+        `CONTRIBUTION_PROCESSING_FEE_PERCENT` % of 5000 (admin settings, read on every quote). When
+        `CONTRIBUTION_FEE_ABSORBED` is true the cooperative absorbs the fee: `FeeAmount` = 0 and every breakdown line
+        says `BorneBy: COOPERATIVE`. Also lists the enabled providers and their methods. Read-only.
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ContributionQuote'
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '429':
+          $ref: '#/components/responses/BcRateLimited'
+  /api/v1/payments/contribution/initiate:
+    post:
+      tags:
+      - Payments
+      operationId: paymentContributionInitiate
+      summary: Start a contribution pay-in (hosted checkout)
+      description: |
+        Payments PRD §3.2 steps 1–3. KYC must be VERIFIED (403) and the member needs an email (422). An optional
+        `ReferralCode` is checked **before** paying (400 invalid / inactive, 422 own code) and used when the BC is
+        created. Creates a `payment_intent` (PENDING, `ExpiresAt` = now + `PAYMENT_INTENT_TTL_MINUTES`) and returns the
+        provider's hosted `CheckoutUrl`; no card data touches the API. **No Board Contribution exists until the provider
+        confirms the payment** (webhook or verify). `IdempotencyKey` (body, or the `Idempotency-Key` header) is required:
+        the same key and request returns the same intent (`200`, `Idempotent-Replayed: true`); the same key with a
+        different request → `409`. Throttled to 10/min per member.
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        description: Alternative to the `IdempotencyKey` body field (UUID).
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InitiateContributionPaymentRequest'
+            examples:
+              paystackCard:
+                value:
+                  Provider: paystack
+                  Method: card
+                  IdempotencyKey: 3f1c9a52-8a7b-4c1e-9d2f-1a2b3c4d5e6f
+                  ReferralCode: A1B2C3D4E5
+      responses:
+        '201':
+          description: Intent created; send the member to `CheckoutUrl`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentIntent'
+        '200':
+          description: Idempotent replay of an earlier initiate with the same key (header Idempotent-Replayed = true).
+          headers:
+            Idempotent-Replayed:
+              schema:
+                type: string
+                const: 'true'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentIntent'
+        '400':
+          $ref: '#/components/responses/BcCreateBadRequest'
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '403':
+          $ref: '#/components/responses/KycRequired'
+        '409':
+          $ref: '#/components/responses/BcConflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/BcRateLimited'
+        '503':
+          $ref: '#/components/responses/Busy'
+  /api/v1/payments/intents/{uuid}:
+    get:
+      tags:
+      - Payments
+      operationId: paymentIntentShow
+      summary: One of my payment intents
+      description: Another member's intent is `404`. A PENDING intent past `ExpiresAt` is reported (and stored) as `EXPIRED`.
+      parameters:
+      - $ref: '#/components/parameters/BcUuid'
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentIntent'
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/BcRateLimited'
+  /api/v1/payments/intents/{uuid}/verify:
+    post:
+      tags:
+      - Payments
+      operationId: paymentIntentVerify
+      summary: Confirm a pay-in with the provider (client-side poll)
+      description: |
+        Asks the **provider** for the transaction status (the client's word is never evidence) and settles the intent
+        exactly as the webhook does. SUCCESS → contribution_payment CONFIRMED, Board Contribution created and placed,
+        ledger rows written, `payment.received` + `bc.created` emails. Idempotent: calling it again after SUCCESS, or
+        after the webhook already settled it, changes nothing. An amount / currency mismatch → `FAILED`
+        (`AMOUNT_MISMATCH`); money collected after `ExpiresAt` → stays `EXPIRED` (`PAID_AFTER_EXPIRY`, flagged for
+        Treasurer review). Neither creates a BC.
+      parameters:
+      - $ref: '#/components/parameters/BcUuid'
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: The intent after verification
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentIntent'
+        '401':
+          $ref: '#/components/responses/BcUnauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/BcRateLimited'
+        '503':
+          $ref: '#/components/responses/Busy'
+  /api/v1/webhooks/payin/{provider}:
+    post:
+      tags:
+      - Payments
+      operationId: paymentWebhookPayIn
+      summary: Pay-in provider webhook (Paystack / Flutterwave)
+      description: |
+        **Public** (no bearer token): the provider signature is the authentication. Paystack: `x-paystack-signature` =
+        HMAC-SHA512 of the raw body with the secret key. Flutterwave: `verif-hash` = the dashboard secret hash (or
+        `flutterwave-signature` = base64 HMAC-SHA256 of the raw body); the transaction is then re-verified through the
+        Flutterwave API. Invalid signature → `401` (audited `PAYMENT_WEBHOOK_REJECTED`). Events other than a successful
+        charge, and unknown references, are acknowledged with `200` and `Processed: false`. Duplicate deliveries are
+        idempotent: the same reference never credits or creates a Board Contribution twice. Rate-limited per source IP.
+      security: []
+      parameters:
+      - name: provider
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - paystack
+          - flutterwave
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Received
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WebhookAck'
+        '400':
+          $ref: '#/components/responses/MalformedJson'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Busy'
 components:
   securitySchemes:
     BearerAuth:
@@ -3441,9 +3669,18 @@ components:
           $ref: '#/components/schemas/ReferralCode'
     CreateBoardContributionRequest:
       type: object
-      required:
-      - PaymentMethod
+      description: |
+        Phase 3B: in production a Board Contribution needs a provider-confirmed pay-in (`PAYMENT_GATE=PAYMENT_INTENT`).
+        A successful pay-in creates the BC by itself; this route then only consumes a SUCCESS intent that has no BC
+        yet (send `PaymentIntentUuid`). `PaymentMethod` is required unless `PaymentIntentUuid` is given; a declared
+        CASH / BANK_TRANSFER is only accepted with the local/test stub gate (`PAYMENT_GATE=DECLARED`).
       properties:
+        PaymentIntentUuid:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: A SUCCESS contribution payment intent of yours that has not funded a BC yet (Phase 3B, additive).
         PaymentMethod:
           type: string
           enum:
@@ -3462,6 +3699,202 @@ components:
           - 'null'
           description: Optional code of the referring BC (case-insensitive). Unknown codes and non-ACTIVE BCs are rejected
             (400); your own code is rejected (422). Omit it to be auto-assigned a sponsor (not a referral).
+    ContributionQuote:
+      type: object
+      required:
+      - BaseAmount
+      - FeeAmount
+      - TotalAmount
+      - Currency
+      - FeeAbsorbed
+      - FeeBreakdown
+      properties:
+        BaseAmount:
+          type: number
+          const: 5000.0
+        FeeAmount:
+          type: number
+          description: Processing fee the member pays (0 when absorbed by the cooperative).
+        TotalAmount:
+          type: number
+          description: BaseAmount + FeeAmount — what the provider charges.
+        Currency:
+          type: string
+          const: NGN
+        FeeAbsorbed:
+          type: boolean
+        FeeBreakdown:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeeBreakdownItem'
+        Providers:
+          type: array
+          items:
+            type: object
+            properties:
+              Provider:
+                type: string
+                example: paystack
+              Methods:
+                type: array
+                items:
+                  type: string
+                  enum:
+                  - card
+                  - bank_transfer
+                  - ussd
+    FeeBreakdownItem:
+      type: object
+      required:
+      - Code
+      - Label
+      - Amount
+      - BorneBy
+      properties:
+        Code:
+          type: string
+          enum:
+          - CONTRIBUTION_PROCESSING_FEE_FIXED
+          - CONTRIBUTION_PROCESSING_FEE_PERCENT
+        Label:
+          type: string
+        Rate:
+          type:
+          - number
+          - 'null'
+          description: Percentage (percent line only).
+        Amount:
+          type: number
+        BorneBy:
+          type: string
+          enum:
+          - MEMBER
+          - COOPERATIVE
+    InitiateContributionPaymentRequest:
+      type: object
+      required:
+      - Provider
+      properties:
+        Provider:
+          type: string
+          description: An enabled provider (see the quote's `Providers`).
+          enum:
+          - paystack
+          - flutterwave
+        Method:
+          type: string
+          description: Defaults to the provider's first method (card). Paystack card / bank_transfer / ussd; Flutterwave card / bank_transfer.
+          enum:
+          - card
+          - bank_transfer
+          - ussd
+        IdempotencyKey:
+          type: string
+          format: uuid
+          description: Required (here or in the Idempotency-Key header).
+        ReferralCode:
+          type:
+          - string
+          - 'null'
+          description: Optional referral code (Domain Rules §4.1). Validated now; used when the BC is created after payment.
+    PaymentIntent:
+      type: object
+      required:
+      - PaymentIntentUuid
+      - Status
+      - Provider
+      - Method
+      - BaseAmount
+      - FeeAmount
+      - TotalAmount
+      - Currency
+      - ProviderReference
+      - ExpiresAt
+      properties:
+        PaymentIntentUuid:
+          type: string
+          format: uuid
+        Purpose:
+          type: string
+          const: CONTRIBUTION
+        Status:
+          type: string
+          enum:
+          - PENDING
+          - SUCCESS
+          - FAILED
+          - EXPIRED
+          - CANCELLED
+        Provider:
+          type: string
+        Method:
+          type: string
+        BaseAmount:
+          type: number
+        FeeAmount:
+          type: number
+        TotalAmount:
+          type: number
+        Currency:
+          type: string
+        FeeBreakdown:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeeBreakdownItem'
+        ProviderReference:
+          type: string
+          description: Our reference at the provider (Paystack `reference`, Flutterwave `tx_ref`).
+        CheckoutUrl:
+          type:
+          - string
+          - 'null'
+          description: Hosted checkout page; only while PENDING.
+        ReferralCode:
+          type:
+          - string
+          - 'null'
+        ExpiresAt:
+          type: string
+          format: date-time
+        CompletedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        FailureReason:
+          type:
+          - string
+          - 'null'
+          description: e.g. AMOUNT_MISMATCH, PAID_AFTER_EXPIRY, PROVIDER_ERROR …
+        BoardContributionUuid:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The Board Contribution this payment created (after SUCCESS).
+        BoardContributionPending:
+          type: boolean
+          description: True when the payment is SUCCESS but its BC could not be created at settlement (e.g. the referral
+            code became inactive). Finish with POST /api/v1/board-contributions { PaymentIntentUuid }.
+        CreatedAt:
+          type: string
+          format: date-time
+    WebhookAck:
+      type: object
+      required:
+      - Received
+      - Processed
+      properties:
+        Received:
+          type: boolean
+          const: true
+        Processed:
+          type: boolean
+        Event:
+          type: string
+        Status:
+          type: string
+          description: The intent's status after processing.
     BoardContributionCreated:
       type: object
       required:

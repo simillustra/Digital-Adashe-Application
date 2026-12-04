@@ -1,0 +1,550 @@
+# Phase 3B HTTP evidence — 2026-12-04T20:54Z — http://localhost:8091 — DB digital_adashe_phase3b_evidence
+
+> Setup: members register through the API; KYC is set to VERIFIED in the DB (admin KYC endpoint: Phase 5 tests).
+> Providers are the local SIMULATOR (APP_ENV=local); webhooks are signed exactly as Paystack / Flutterwave sign them.
+> Access tokens and the test secret are never printed.
+
+## 1. KYC PENDING cannot start a contribution payment — expect 403, got 403  [PASS]
+Response: {
+    "error": {
+        "code": "FORBIDDEN",
+        "message": "KYC verification is required before paying a contribution.",
+        "details": []
+    }
+}
+
+## 2. Quote with no fees configured: 5000 + 0 = 5000 — expect 200, got 200  [PASS]
+Response: {
+    "data": {
+        "BaseAmount": 5000,
+        "FeeAmount": 0,
+        "TotalAmount": 5000,
+        "Currency": "NGN",
+        "FeeAbsorbed": false,
+        "FeeBreakdown": [
+            {
+                "Code": "CONTRIBUTION_PROCESSING_FEE_FIXED",
+                "Label": "Processing fee (fixed)",
+                "Rate": null,
+                "Amount": 0,
+                "BorneBy": "MEMBER"
+            },
+            {
+                "Code": "CONTRIBUTION_PROCESSING_FEE_PERCENT",
+                "Label": "Processing fee (0% of 5000.00)",
+                "Rate": 0,
+                "Amount": 0,
+                "BorneBy": "MEMBER"
+            }
+        ],
+        "Providers": [
+            {
+                "Provider": "paystack",
+                "Methods": [
+                    "card",
+                    "bank_transfer",
+                    "ussd"
+                ]
+            },
+            {
+                "Provider": "flutterwave",
+                "Methods": [
+                    "card",
+                    "bank_transfer"
+                ]
+            }
+        ]
+    }
+}
+
+   BaseAmount 5000, FeeAmount 0, TotalAmount 5000: yes [PASS]
+
+> Fee settings set in the DB: CONTRIBUTION_PROCESSING_FEE_FIXED=50.00, CONTRIBUTION_PROCESSING_FEE_PERCENT=1.5
+
+## 3. Quote after the fee change: 5000 + (50 + 1.5% of 5000) = 5125 — expect 200, got 200  [PASS]
+Response: {
+    "data": {
+        "BaseAmount": 5000,
+        "FeeAmount": 125,
+        "TotalAmount": 5125,
+        "Currency": "NGN",
+        "FeeAbsorbed": false,
+        "FeeBreakdown": [
+            {
+                "Code": "CONTRIBUTION_PROCESSING_FEE_FIXED",
+                "Label": "Processing fee (fixed)",
+                "Rate": null,
+                "Amount": 50,
+                "BorneBy": "MEMBER"
+            },
+            {
+                "Code": "CONTRIBUTION_PROCESSING_FEE_PERCENT",
+                "Label": "Processing fee (1.5% of 5000.00)",
+                "Rate": 1.5,
+                "Amount": 75,
+                "BorneBy": "MEMBER"
+            }
+        ],
+        "Providers": [
+            {
+                "Provider": "paystack",
+                "Methods": [
+                    "card",
+                    "bank_transfer",
+                    "ussd"
+                ]
+            },
+            {
+                "Provider": "flutterwave",
+                "Methods": [
+                    "card",
+                    "bank_transfer"
+                ]
+            }
+        ]
+    }
+}
+
+   FeeAmount 125, TotalAmount 5125, FeeBreakdown has 2 lines: yes [PASS]
+
+## 4. Unpaid: POST /board-contributions with a self-declared CASH payment is refused — expect 422, got 422  [PASS]
+Response: {
+    "error": {
+        "code": "BUSINESS_RULE_VIOLATION",
+        "message": "The contribution payment has not succeeded. A Board Contribution is only activated and placed after payment SUCCESS.",
+        "details": {
+            "Payment": [
+                "Pay the contribution first: POST /api/v1/payments/contribution/initiate."
+            ]
+        }
+    }
+}
+
+   Ada has no Board Contribution: yes [PASS]
+
+## 5. Initiate Paystack card payment — expect 201, got 201  [PASS]
+Response: {
+    "data": {
+        "PaymentIntentUuid": "1e8f96cd-bd65-416e-87d0-c8f1943a203a",
+        "Purpose": "CONTRIBUTION",
+        "Status": "PENDING",
+        "Provider": "paystack",
+        "Method": "card",
+        "BaseAmount": 5000,
+        "FeeAmount": 125,
+        "TotalAmount": 5125,
+        "Currency": "NGN",
+        "FeeBreakdown": [
+            {
+                "Code": "CONTRIBUTION_PROCESSING_FEE_FIXED",
+                "Label": "Processing fee (fixed)",
+                "Rate": null,
+                "Amount": 50,
+                "BorneBy": "MEMBER"
+            },
+            {
+                "Code": "CONTRIBUTION_PROCESSING_FEE_PERCENT",
+                "Label": "Processing fee (1.5% of 5000.00)",
+                "Rate": 1.5,
+                "Amount": 75,
+                "BorneBy": "MEMBER"
+            }
+        ],
+        "ProviderReference": "DA-96310175638A4EAA94176AEF5F38F9EE",
+        "CheckoutUrl": "https://checkout.paystack.test/sim-07edc68b1abbd922",
+        "ReferralCode": null,
+        "ExpiresAt": "2026-12-04T21:24:45.519Z",
+        "CompletedAt": null,
+        "FailureReason": null,
+        "BoardContributionUuid": null,
+        "BoardContributionPending": false,
+        "CreatedAt": "2026-12-04T20:54:45.519Z"
+    }
+}
+
+   PENDING intent with a hosted CheckoutUrl, TotalAmount 5125, still no BC: yes [PASS]
+
+## 6. Same IdempotencyKey + same request → the same intent (replay) — expect 200, got 200  [PASS]
+Idempotent-Replayed: true
+Response: {
+    "data": {
+        "PaymentIntentUuid": "1e8f96cd-bd65-416e-87d0-c8f1943a203a",
+        "Purpose": "CONTRIBUTION",
+        "Status": "PENDING",
+        "Provider": "paystack",
+        "Method": "card",
+        "BaseAmount": 5000,
+        "FeeAmount": 125,
+        "TotalAmount": 5125,
+        "Currency": "NGN",
+        "FeeBreakdown": [
+            {
+                "Code": "CONTRIBUTION_PROCESSING_FEE_FIXED",
+                "Label": "Processing fee (fixed)",
+                "Rate": null,
+                "Amount": 50,
+                "BorneBy": "MEMBER"
+            },
+            {
+                "Code": "CONTRIBUTION_PROCESSING_FEE_PERCENT",
+                "Label": "Processing fee (1.5% of 5000.00)",
+                "Rate": 1.5,
+                "Amount": 75,
+                "BorneBy": "MEMBER"
+            }
+        ],
+        "ProviderReference": "DA-96310175638A4EAA94176AEF5F38F9EE",
+        "CheckoutUrl": "https://checkout.paystack.test/sim-07edc68b1abbd922",
+        "ReferralCode": null,
+        "ExpiresAt": "2026-12-04T21:24:45.519Z",
+        "CompletedAt": null,
+        "FailureReason": null,
+        "BoardContributionUuid": null,
+        "BoardContributionPending": false,
+        "CreatedAt": "2026-12-04T20:54:45.519Z"
+    }
+}
+
+## 7. Same IdempotencyKey + different request → 409 — expect 409, got 409  [PASS]
+Response: {
+    "error": {
+        "code": "CONFLICT",
+        "message": "Idempotency-Key already used.",
+        "details": {
+            "IdempotencyKey": [
+                "This IdempotencyKey was already used with a different request."
+            ]
+        }
+    }
+}
+
+## 8. Webhook with a forged signature → 401, nothing changes — expect 401, got 401  [PASS]
+Response: {
+    "error": {
+        "code": "UNAUTHENTICATED",
+        "message": "Invalid webhook signature.",
+        "details": []
+    }
+}
+
+   intent still PENDING, no BC: yes [PASS]
+
+## 9. Signed Paystack charge.success webhook (simulated payment) → SUCCESS — expect 200, got 200  [PASS]
+Response: {
+    "data": {
+        "Received": true,
+        "Processed": true,
+        "Event": "charge.success",
+        "Status": "SUCCESS"
+    }
+}
+
+   Ada now has exactly 1 ACTIVE, placed Board Contribution: yes [PASS]
+
+## 10. Duplicate webhook delivery #2 → 200, idempotent — expect 200, got 200  [PASS]
+Response: {
+    "data": {
+        "Received": true,
+        "Processed": true,
+        "Event": "charge.success",
+        "Status": "SUCCESS"
+    }
+}
+
+## 11. Duplicate webhook delivery #3 → 200, idempotent — expect 200, got 200  [PASS]
+Response: {
+    "data": {
+        "Received": true,
+        "Processed": true,
+        "Event": "charge.success",
+        "Status": "SUCCESS"
+    }
+}
+
+   still 1 BC, 1 contribution_payment, 3 ledger rows (pay-in, fee, settlement), 1 PAYMENT_SUCCEEDED: yes [PASS]
+
+## 12. GET the intent: SUCCESS, linked to the new BC — expect 200, got 200  [PASS]
+Response: {
+    "data": {
+        "PaymentIntentUuid": "1e8f96cd-bd65-416e-87d0-c8f1943a203a",
+        "Purpose": "CONTRIBUTION",
+        "Status": "SUCCESS",
+        "Provider": "paystack",
+        "Method": "card",
+        "BaseAmount": 5000,
+        "FeeAmount": 125,
+        "TotalAmount": 5125,
+        "Currency": "NGN",
+        "FeeBreakdown": [
+            {
+                "Code": "CONTRIBUTION_PROCESSING_FEE_FIXED",
+                "Label": "Processing fee (fixed)",
+                "Rate": null,
+                "Amount": 50,
+                "BorneBy": "MEMBER"
+            },
+            {
+                "Code": "CONTRIBUTION_PROCESSING_FEE_PERCENT",
+                "Label": "Processing fee (1.5% of 5000.00)",
+                "Rate": 1.5,
+                "Amount": 75,
+                "BorneBy": "MEMBER"
+            }
+        ],
+        "ProviderReference": "DA-96310175638A4EAA94176AEF5F38F9EE",
+        "CheckoutUrl": null,
+        "ReferralCode": null,
+        "ExpiresAt": "2026-12-04T21:24:45.519Z",
+        "CompletedAt": "2026-12-04T20:54:45.927Z",
+        "FailureReason": null,
+        "BoardContributionUuid": "87a41e80-e5ba-4228-aaf3-32de7e0a3ea5",
+        "BoardContributionPending": false,
+        "CreatedAt": "2026-12-04T20:54:45.519Z"
+    }
+}
+
+## 13. Ada's Board Contribution — expect 200, got 200  [PASS]
+Response: {
+    "data": {
+        "Uuid": "87a41e80-e5ba-4228-aaf3-32de7e0a3ea5",
+        "ReferralCode": "77TRPVUKM3",
+        "CycleNumber": 1,
+        "CurrentLevel": "L1",
+        "BoardName": "Bronze-3",
+        "Status": "ACTIVE",
+        "ContributionStatus": "RECEIVED",
+        "HasReferred": false,
+        "ReferralBonusPaid": false,
+        "TotalPartnersUnder": 0,
+        "Upline": null,
+        "LeftChild": null,
+        "RightChild": null,
+        "CreatedAt": "2026-12-04T20:54:45.927Z",
+        "ReinsertedFrom": null
+    }
+}
+
+## 14. Initiate with an unknown referral code → 400 before any payment — expect 400, got 400  [PASS]
+Response: {
+    "error": {
+        "code": "VALIDATION_ERROR",
+        "message": "Invalid referral code. The referral code does not exist. Check the code, or leave it empty to be placed automatically.",
+        "details": {
+            "ReferralCode": [
+                "The referral code does not exist."
+            ]
+        }
+    }
+}
+
+## 15. Initiate Flutterwave bank_transfer with Ada's referral code — expect 201, got 201  [PASS]
+Response: {
+    "data": {
+        "PaymentIntentUuid": "3f9c675a-6f31-4130-8ccf-c184e0134996",
+        "Purpose": "CONTRIBUTION",
+        "Status": "PENDING",
+        "Provider": "flutterwave",
+        "Method": "bank_transfer",
+        "BaseAmount": 5000,
+        "FeeAmount": 125,
+        "TotalAmount": 5125,
+        "Currency": "NGN",
+        "FeeBreakdown": [
+            {
+                "Code": "CONTRIBUTION_PROCESSING_FEE_FIXED",
+                "Label": "Processing fee (fixed)",
+                "Rate": null,
+                "Amount": 50,
+                "BorneBy": "MEMBER"
+            },
+            {
+                "Code": "CONTRIBUTION_PROCESSING_FEE_PERCENT",
+                "Label": "Processing fee (1.5% of 5000.00)",
+                "Rate": 1.5,
+                "Amount": 75,
+                "BorneBy": "MEMBER"
+            }
+        ],
+        "ProviderReference": "DA-6070AC5C262148E3B5E52CA4BB4DF4D9",
+        "CheckoutUrl": "https://checkout.flutterwave.test/sim-ca55788f1386bcc8",
+        "ReferralCode": "77TRPVUKM3",
+        "ExpiresAt": "2026-12-04T21:24:47.254Z",
+        "CompletedAt": null,
+        "FailureReason": null,
+        "BoardContributionUuid": null,
+        "BoardContributionPending": false,
+        "CreatedAt": "2026-12-04T20:54:47.254Z"
+    }
+}
+
+## 16. Verify while the provider still says pending → PENDING, no BC — expect 200, got 200  [PASS]
+Response: {
+    "data": {
+        "PaymentIntentUuid": "3f9c675a-6f31-4130-8ccf-c184e0134996",
+        "Purpose": "CONTRIBUTION",
+        "Status": "PENDING",
+        "Provider": "flutterwave",
+        "Method": "bank_transfer",
+        "BaseAmount": 5000,
+        "FeeAmount": 125,
+        "TotalAmount": 5125,
+        "Currency": "NGN",
+        "FeeBreakdown": [
+            {
+                "Code": "CONTRIBUTION_PROCESSING_FEE_FIXED",
+                "Label": "Processing fee (fixed)",
+                "Rate": null,
+                "Amount": 50,
+                "BorneBy": "MEMBER"
+            },
+            {
+                "Code": "CONTRIBUTION_PROCESSING_FEE_PERCENT",
+                "Label": "Processing fee (1.5% of 5000.00)",
+                "Rate": 1.5,
+                "Amount": 75,
+                "BorneBy": "MEMBER"
+            }
+        ],
+        "ProviderReference": "DA-6070AC5C262148E3B5E52CA4BB4DF4D9",
+        "CheckoutUrl": "https://checkout.flutterwave.test/sim-ca55788f1386bcc8",
+        "ReferralCode": "77TRPVUKM3",
+        "ExpiresAt": "2026-12-04T21:24:47.254Z",
+        "CompletedAt": null,
+        "FailureReason": null,
+        "BoardContributionUuid": null,
+        "BoardContributionPending": false,
+        "CreatedAt": "2026-12-04T20:54:47.254Z"
+    }
+}
+
+   PENDING and Chi has no BC: yes [PASS]
+
+> Simulated Flutterwave transaction marked successful at the provider.
+
+## 17. Verify again → the provider confirms → SUCCESS + BC — expect 200, got 200  [PASS]
+Response: {
+    "data": {
+        "PaymentIntentUuid": "3f9c675a-6f31-4130-8ccf-c184e0134996",
+        "Purpose": "CONTRIBUTION",
+        "Status": "SUCCESS",
+        "Provider": "flutterwave",
+        "Method": "bank_transfer",
+        "BaseAmount": 5000,
+        "FeeAmount": 125,
+        "TotalAmount": 5125,
+        "Currency": "NGN",
+        "FeeBreakdown": [
+            {
+                "Code": "CONTRIBUTION_PROCESSING_FEE_FIXED",
+                "Label": "Processing fee (fixed)",
+                "Rate": null,
+                "Amount": 50,
+                "BorneBy": "MEMBER"
+            },
+            {
+                "Code": "CONTRIBUTION_PROCESSING_FEE_PERCENT",
+                "Label": "Processing fee (1.5% of 5000.00)",
+                "Rate": 1.5,
+                "Amount": 75,
+                "BorneBy": "MEMBER"
+            }
+        ],
+        "ProviderReference": "DA-6070AC5C262148E3B5E52CA4BB4DF4D9",
+        "CheckoutUrl": null,
+        "ReferralCode": "77TRPVUKM3",
+        "ExpiresAt": "2026-12-04T21:24:47.254Z",
+        "CompletedAt": "2026-12-04T20:54:47.487Z",
+        "FailureReason": null,
+        "BoardContributionUuid": "4e6c9670-0bee-4e61-8dc8-65546fa26132",
+        "BoardContributionPending": false,
+        "CreatedAt": "2026-12-04T20:54:47.254Z"
+    }
+}
+
+   Chi's BC is under Ada (ReferredBy = PlacementParent = Ada's BC) and Ada's BC has HasReferred = 1: yes [PASS]
+
+## 18. Late Flutterwave webhook (verif-hash) after verify → 200, nothing new — expect 200, got 200  [PASS]
+Response: {
+    "data": {
+        "Received": true,
+        "Processed": true,
+        "Event": "charge.completed",
+        "Status": "SUCCESS"
+    }
+}
+
+   Chi still has exactly 1 BC: yes [PASS]
+
+## 19. Initiate (Paystack) — expect 201, got 201  [PASS]
+Response: {
+    "data": {
+        "PaymentIntentUuid": "a163ea0a-22f8-4ba6-84a1-656de93fef72",
+        "Purpose": "CONTRIBUTION",
+        "Status": "PENDING",
+        "Provider": "paystack",
+        "Method": "card",
+        "BaseAmount": 5000,
+        "FeeAmount": 125,
+        "TotalAmount": 5125,
+        "Currency": "NGN",
+        "FeeBreakdown": [
+            {
+                "Code": "CONTRIBUTION_PROCESSING_FEE_FIXED",
+                "Label": "Processing fee (fixed)",
+                "Rate": null,
+                "Amount": 50,
+                "BorneBy": "MEMBER"
+            },
+            {
+                "Code": "CONTRIBUTION_PROCESSING_FEE_PERCENT",
+                "Label": "Processing fee (1.5% of 5000.00)",
+                "Rate": 1.5,
+                "Amount": 75,
+                "BorneBy": "MEMBER"
+            }
+        ],
+        "ProviderReference": "DA-284046BCD77949C3BAA6E5B52F9675B3",
+        "CheckoutUrl": "https://checkout.paystack.test/sim-c3d03c28f45a22e2",
+        "ReferralCode": null,
+        "ExpiresAt": "2026-12-04T21:24:48.415Z",
+        "CompletedAt": null,
+        "FailureReason": null,
+        "BoardContributionUuid": null,
+        "BoardContributionPending": false,
+        "CreatedAt": "2026-12-04T20:54:48.415Z"
+    }
+}
+
+## 20. Signed webhook for the WRONG amount (₦100) → FAILED (AMOUNT_MISMATCH), no BC — expect 200, got 200  [PASS]
+Response: {
+    "data": {
+        "Received": true,
+        "Processed": true,
+        "Event": "charge.success",
+        "Status": "FAILED"
+    }
+}
+
+   FAILED / AMOUNT_MISMATCH, Dan has no BC: yes [PASS]
+
+## 21. Dan still cannot self-declare a payment — expect 422, got 422  [PASS]
+Response: {
+    "error": {
+        "code": "BUSINESS_RULE_VIOLATION",
+        "message": "The contribution payment has not succeeded. A Board Contribution is only activated and placed after payment SUCCESS.",
+        "details": {
+            "Payment": [
+                "Pay the contribution first: POST /api/v1/payments/contribution/initiate."
+            ]
+        }
+    }
+}
+
+## DB invariants (all must be 0)
+   BCs created in this run without a CONFIRMED contribution_payment from a SUCCESS payment_intent                 0  [PASS]
+   intents of this run that are not SUCCESS but have a BC                                                         0  [PASS]
+   SUCCESS intents whose CONTRIBUTION_PAYIN credit count is not exactly 1                                         0  [PASS]
+   members of this run whose pay-in ledger balance is not 0 after their BC was created                            0  [PASS]
+   members with an unpaid / failed intent who got a BC                                                            0  [PASS]
+
+PHASE 3B HTTP EVIDENCE: PASS
