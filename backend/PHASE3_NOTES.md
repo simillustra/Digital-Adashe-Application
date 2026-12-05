@@ -190,3 +190,69 @@ ever). It is deterministic and audited (`REFERRAL_ASSIGNED` with `Mode = AUTO_AS
 | Q18 | 4 | Auto-assign fills the **oldest ACTIVE root's** tree breadth-first. When that root reinserts at L9 it stops being ACTIVE and the next-oldest root takes over. Confirm this matches the intended "active matrix", or set `PLACEMENT_ENTRY_BC_UUID`. |
 | Q19 | 4 | `PlacementPolicy` may place under a parent that is no longer ACTIVE (e.g. REINSERTED) if it still has an empty slot. The addendum doesn't say whether such nodes stay in the tree. |
 | Q20 | scale | Auto-assign reads the tree one level per query from the entry node. With ~1M BCs the deepest level is ~500k rows per join. A stored "next open slot" pointer would fix it when needed. |
+
+## 9. Verification run (2026-12-05)
+
+Re-run of the Phase 3 prompt (`AI_PROMPTS/PHASE_03_Domain_Placement_Referral.md`) against the code built on 2026-12-04.
+Every deliverable was already in place (§8); this run checked it, closed two gaps and fixed one fragile test.
+No business rule changed, and no API operation was added or changed.
+
+### 9.1 Deliverables → code → tests
+
+| # | Deliverable | Code | Tests |
+|---|---|---|---|
+| 1 | `ReferralCode` (unique), `ReferredByBcId`, `PlacementParentBcId`, `HasReferred` | `0003` (`uq_bc_referral`), `0034` (`PlacementSponsorBcId`, `PlacementParentBcId` = `UplineBcId`, `placement_log`) | `BoardContributionApiTest`, `PlacementDomainTest` |
+| 2 | `ReferralService.resolveSponsor`: valid → sponsor; none → auto-assign (deterministic BFS from the configured entry / oldest root); invalid → 400 | `ReferralService` | `testJoinWithoutReferral…` (2), `testInvalidOrInactiveReferralCodeIs400AndNothingIsWritten` |
+| 3 | `PlacementService.place`: direct if < 2, else BFS spillover; never a 3rd child; atomic; no double placement | `PlacementService`, `PlacementPolicy`, placement lock in `BoardContributionService` | `testJoinWithReferralWhenSponsor…` (2), `testNoNodeEverHasMoreThanTwoChildren…`, **`PlacementConcurrencyTest` (4, new)** |
+| 4 | Only a paid BC is ACTIVE / placed (`markPaid()` helper in tests; production → payment service) | `ContributionGate` → `PaymentIntentGate` (Phase 3B) / `DeclaredPaymentGate` (local/testing); `tests/Support/MarkPaidContributionGate.php` | `testUnpaidMemberCannotGetAnActivePlacedBc`, `testPlacementServiceRefusesAnUnpaidBc` |
+| 5 | Join API: optional `ReferralCode` → pay → create BC + place | `POST /api/v1/board-contributions` (+ Phase 3B `PaymentIntentUuid`) | HTTP evidence steps 3–13 |
+| 6 | audit `PLACEMENT`, `REFERRAL_ASSIGNED`, `SPILLOVER` | `PlacementService::writeAudit` | all `PlacementDomainTest`; `placement_tree.txt` audit counts |
+| 7 | the five required tests | — | testdox: `evidence/phase3/phpunit_phase3_testdox.txt` |
+
+### 9.2 Gap 1 — real concurrency was not tested → `PlacementConcurrencyTest`
+
+Every placement test ran one request after another, so "atomic; no duplicate placement" was only shown sequentially.
+`tests/Integration/Http/PlacementConcurrencyTest.php` starts one PHP process per request (each with its own MySQL
+connection, `tests/Support/concurrent-request.php`), releases them at the same instant, and asserts that the requests
+really overlapped in time:
+
+- **12 members, same sponsor code, at once** → all 201; the sponsor has exactly 2 direct children; the 12 BCs fill the
+  first BFS slots (2, 4, 6 per level) whatever the arrival order; each is placed once; all keep `ReferredByBcId` = sponsor;
+  10 spillovers; sponsor `HasReferred = 1`, `TotalPartnersUnder = 12`.
+- **One member, same `Idempotency-Key` 6× at once** → one BC, one `contribution_payment`, `TotalContributed` 5000.00 once
+  (late duplicates get the replay or a 409 retry answer).
+- **10 members without a code, at once** → all auto-assigned under the entry node, BFS-compact, no `ReferredByBcId`,
+  entry keeps `HasReferred = 0`.
+- Database-wide invariants after each: no node with > 2 children, child and parent pointers agree, one `placement_log` row per BC.
+
+`ApiTestCase::config()` now delegates to `tests/Support/TestConfig.php`, so the worker processes boot with exactly
+the same configuration (same values as before).
+
+### 9.3 Gap 2 — the database did not guard the tree → migration `0039_binary_tree_guards.sql`
+
+`LeftChildBcId` / `RightChildBcId` were plain indexes and nothing limited how many rows name the same `UplineBcId`.
+The code prevented both; now the database does too (defence in depth, like 0033 for money):
+
+- `UNIQUE uq_bc_left_child`, `UNIQUE uq_bc_right_child` (replace the plain indexes) and `CHECK ck_bc_children_distinct`;
+- triggers `trg_bc_tree_guard_insert` / `trg_bc_tree_guard_update`: at most 2 rows per `UplineBcId`; a BC linked under
+  one parent on one side only; never its own parent or child.
+
+Additive: no data changes. The pre-check queries are in the file header. Triggers need the migration/owner
+account (as for 0021). Test: `PlacementConcurrencyTest::testTheDatabaseRefusesAThirdChildAndADuplicatePlacement`
+(6 direct-SQL attacks refused, tree unchanged).
+
+### 9.4 Fragile test fixed — Phase 4 T4 (order-dependent)
+
+`Phase4CriticalTest::testT4…` failed when it ran after `PlacementDomainTest` in the shared test database, which is
+kept between runs: `'L2'` instead of `'L1'` for the new BC. This was not a placement bug. T4's network sits inside
+an older tree, and the ancestors of that network also reach L9 and reinsert. Their new BCs are placed breadth-first
+under the same entry node, sometimes **below** T4's new BC, which then rightly advances.
+The assertion now reads "entered at L1 / Bronze-3: still there if nothing sits under it; otherwise every step since
+L1 is a `LEVEL_ADVANCED` row". The suite is green in any order. The dev machine (PHPUnit 11) happened to run the
+tests in an order that hid this.
+
+### 9.5 Evidence (this run)
+
+`evidence/phase3/phpunit.txt` (274 tests, from-scratch test DB 0001–0039), `phpunit_phase3_testdox.txt` (43 Phase 3
+tests), `http_transcript.txt` + `placement_tree.txt` (real HTTP against a fresh `digital_adashe_phase3_evidence`
+DB, Phase 1 verify 35/35, 5 DB invariants 0).

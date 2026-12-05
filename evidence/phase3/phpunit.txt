@@ -1,19 +1,15 @@
-# Phase 3 — full PHPUnit suite on the dev machine (2026-12-04T19:51Z)
-# Host: Laragon, PHP 8.2.9, MySQL 8.0.30; test DB digital_adashe_test rebuilt from scratch (migrations 0001–0034)
-# Command (backend/): php vendor/bin/phpunit
-# The 1 'PHPUnit Deprecation' is pre-existing (same in the baseline run before this change: 239 tests).
+# Phase 3 — full PHPUnit suite (build sandbox, 2026-12-05T07:02:09Z)
+# PHP 8.3.6 / 8.0.46-0ubuntu0.24.04.5 for Linux ; test DB digital_adashe_test rebuilt from scratch (migrations 0001–0039), then the suite run twice
+# Your dev machine runs PHPUnit 11 (php vendor/bin/phpunit); the sandbox uses the system PHPUnit 9 with the same tests.
 
-PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+PHPUnit 9.6.17 by Sebastian Bergmann and contributors.
 
-Runtime:       PHP 8.2.9
-Configuration: C:\laragon\www\digital-adashe.io\.claude\worktrees\trusting-rhodes-10babe\backend\phpunit.xml
+...............................................................  63 / 274 ( 22%)
+............................................................... 126 / 274 ( 45%)
+............................................................... 189 / 274 ( 68%)
+............................................................... 252 / 274 ( 91%)
+......................                                          274 / 274 (100%)
 
-...............................................................  63 / 248 ( 25%)
-............................................................... 126 / 248 ( 50%)
-............................................................... 189 / 248 ( 76%)
-...........................................................     248 / 248 (100%)
+Time: 00:52.223, Memory: 46.00 MB
 
-Time: 06:42.331, Memory: 26.00 MB
-
-OK, but there were issues!
-Tests: 248, Assertions: 8252, PHPUnit Deprecations: 1.
+OK (274 tests, 8969 assertions)

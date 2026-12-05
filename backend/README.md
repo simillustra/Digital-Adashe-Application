@@ -96,6 +96,11 @@ placed under the referrer (or spilled breadth-first in the referrer's tree). Ret
 Placement algorithm, decisions and open questions: [`PHASE3_NOTES.md`](PHASE3_NOTES.md).
 Contract: [`openapi/openapi.yaml`](openapi/openapi.yaml).
 
+The tree is guarded by the database as well: migration `0039_binary_tree_guards.sql` (at most 2 children per BC,
+one parent per BC). Run `php bin/db.php migrate` with the migration account, after the pre-check queries in its
+header. Concurrency: `tests/Integration/Http/PlacementConcurrencyTest.php` races real parallel joins
+(PHASE3_NOTES §9).
+
 > Verify a member's KYC with `PATCH /api/v1/admin/personal-identities/{uuid}/kyc` (IDENTITY_OFFICER, CEO or SUPER_ADMIN) — see Phase 5 below.
 
 ## Contribution pay-in (Phase 3B — Paystack / Flutterwave)

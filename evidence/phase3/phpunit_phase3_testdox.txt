@@ -1,47 +1,57 @@
-# Phase 3 tests (testdox), from the same run
+# Phase 3 tests (testdox) — 2026-12-05T07:03:02Z
+PHPUnit 9.6.17 by Sebastian Bergmann and contributors.
 
 Board Contribution Api (Adashe\Tests\Integration\Http\BoardContributionApi)
- [x] Unverified members are blocked with 403
- [x] Endpoints require authentication
- [x] Create returns 201 with prd shape and persists everything
- [x] Contribution amount cannot be overridden from the body
- [x] Every bc gets its own unique referral code
- [x] Request validation
- [x] Idempotency key is required and must be a uuid
- [x] Bank transfer reference cannot fund two contributions
- [x] Idempotent replay returns the original response and creates nothing
- [x] Same key with a different request is 409
- [x] Idempotency keys are scoped per member
- [x] Referral sets has referred records event and places under referrer
- [x] Placement fills referrer then spills breadth first
- [x] Same person is never placed in successive positions
- [x] Referral code rules
- [x] Another members bc is not found
- [x] Show returns prd fields
- [x] Status returns contribution and reinsertion status
- [x] List mine is paginated filtered and only mine
- [x] Api create matches sp create board contribution
+ ✔ Unverified members are blocked with 403
+ ✔ Endpoints require authentication
+ ✔ Create returns 201 with prd shape and persists everything
+ ✔ Contribution amount cannot be overridden from the body
+ ✔ Every bc gets its own unique referral code
+ ✔ Request validation
+ ✔ Idempotency key is required and must be a uuid
+ ✔ Bank transfer reference cannot fund two contributions
+ ✔ Idempotent replay returns the original response and creates nothing
+ ✔ Same key with a different request is 409
+ ✔ Idempotency keys are scoped per member
+ ✔ Referral sets has referred records event and places under referrer
+ ✔ Placement fills referrer then spills breadth first
+ ✔ Same person is never placed in successive positions
+ ✔ Referral code rules
+ ✔ Another members bc is not found
+ ✔ Show returns prd fields
+ ✔ Status returns contribution and reinsertion status
+ ✔ List mine is paginated filtered and only mine
+ ✔ Api create matches sp create board contribution
+
+Placement Concurrency (Adashe\Tests\Integration\Http\PlacementConcurrency)
+ ✔ Simultaneous joins under one sponsor never exceed two children and fill breadth first
+ ✔ Simultaneous retries with one idempotency key create one bc
+ ✔ Simultaneous joins without referral are auto assigned without capacity breach
+ ✔ The database refuses a third child and a duplicate placement
 
 Placement Domain (Adashe\Tests\Integration\Http\PlacementDomain)
- [x] Join with referral when sponsor has room places directly under sponsor
- [x] Join with referral when sponsor is full spills over breadth first
- [x] Invalid or inactive referral code is 400 and nothing is written
- [x] Join without referral is auto assigned from the configured entry node
- [x] Join without referral defaults to the oldest active root
- [x] Unpaid member cannot get an active placed bc
- [x] Placement service refuses an unpaid bc
- [x] Idempotent join does not double place
- [x] No node ever has more than two children and tree stays consistent
+ ✔ Join with referral when sponsor has room places directly under sponsor
+ ✔ Join with referral when sponsor is full spills over breadth first
+ ✔ Invalid or inactive referral code is 400 and nothing is written
+ ✔ Join without referral is auto assigned from the configured entry node
+ ✔ Join without referral defaults to the oldest active root
+ ✔ Unpaid member cannot get an active placed bc
+ ✔ Placement service refuses an unpaid bc
+ ✔ Idempotent join does not double place
+ ✔ No node ever has more than two children and tree stays consistent
 
 Placement Policy (Adashe\Tests\Unit\Domain\PlacementPolicy)
- [x] Places under referrer left then right
- [x] Spills breadth first leftmost once referrer is full
- [x] Spill stays inside the referrers subtree
- [x] Depth below referrer is reported
- [x] Never directly under the same person
- [x] Never beside the same person
- [x] Different person must intervene otherwise no slot
- [x] Referrer owned by same person is skipped but subtree searched
- [x] Loads one query per level
- [x] Referral codes are ten unambiguous characters
+ ✔ Places under referrer left then right
+ ✔ Spills breadth first leftmost once referrer is full
+ ✔ Spill stays inside the referrers subtree
+ ✔ Depth below referrer is reported
+ ✔ Never directly under the same person
+ ✔ Never beside the same person
+ ✔ Different person must intervene otherwise no slot
+ ✔ Referrer owned by same person is skipped but subtree searched
+ ✔ Loads one query per level
+ ✔ Referral codes are ten unambiguous characters
 
+Time: 00:10.137, Memory: 18.00 MB
+
+OK (43 tests, 2601 assertions)

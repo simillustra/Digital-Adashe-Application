@@ -13,13 +13,13 @@
 
 ## Phase 3 — extra evidence (Domain Rules)
 
-- [ ] ReferredByBcId vs PlacementParentBcId implemented
-- [ ] Max 2 directs enforced
-- [ ] Spillover BFS when sponsor full
-- [ ] Auto-assign when no Referral ID
-- [ ] HasReferred only on real ReferralCode use
-- [ ] No BC placed without payment SUCCESS (or test helper documented)
-- [ ] Tests: direct, spillover, auto-assign, idempotency, capacity
+- [ ] ReferredByBcId vs PlacementParentBcId implemented — *migration 0034; `placement_tree.txt` (`ref=` vs `parent=`)*
+- [ ] Max 2 directs enforced — *`PlacementService`; database guard migration 0039; `PlacementConcurrencyTest`*
+- [ ] Spillover BFS when sponsor full — *`PlacementPolicy`; `testJoinWithReferralWhenSponsorIsFullSpillsOverBreadthFirst`; concurrent BFS 2/4/6*
+- [ ] Auto-assign when no Referral ID — *`ReferralService`; `testJoinWithoutReferral…` (2); concurrent auto-assign test*
+- [ ] HasReferred only on real ReferralCode use — *spillover + auto-assign tests; DB-wide invariant in `placement_tree.txt`*
+- [ ] No BC placed without payment SUCCESS (or test helper documented) — *`ContributionGate` / `PaymentIntentGate`; `MarkPaidContributionGate::markPaid()`; `testUnpaidMemberCannotGetAnActivePlacedBc`*
+- [ ] Tests: direct, spillover, auto-assign, idempotency, capacity — *`evidence/phase3/phpunit_phase3_testdox.txt` (43 tests); full suite 274 green*
 
 ---
 

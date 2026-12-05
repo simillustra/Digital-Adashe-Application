@@ -1,17 +1,17 @@
-# Phase 3 placement evidence — tree under Ada's root BC (5D5WTBZQQY)
+# Phase 3 placement evidence — tree under Ada's root BC (9CFKQM4UPB)
 # Rule: under the sponsor while it has < 2 children, then leftmost open slot breadth-first (spillover);
 #       never directly under / beside a BC of the same person; never a 3rd direct child.
 # ref= ReferredByBcId (referral credit) · parent= PlacementParentBcId (tree) · mode/spill from placement_log
 
-ROOT Ada Referrer [5D5WTBZQQY] id=1 TotalPartnersUnder=7 HasReferred=1 ref=- parent=- mode=ROOT spill=0
-    L: Chi Referred [DQNYDZ8V98] id=2 TotalPartnersUnder=3 HasReferred=0 ref=1 parent=1 mode=REFERRAL spill=0
-        L: Efe Spill [UKEQKCT7UY] id=4 TotalPartnersUnder=1 HasReferred=0 ref=1 parent=2 mode=REFERRAL spill=1
-            L: Ike Auto [Y9EE6TZ3C3] id=8 TotalPartnersUnder=0 HasReferred=0 ref=- parent=4 mode=AUTO_ASSIGN spill=1
+ROOT Ada Referrer [9CFKQM4UPB] id=1 TotalPartnersUnder=7 HasReferred=1 ref=- parent=- mode=ROOT spill=0
+    L: Chi Referred [E9BQU8MRPT] id=2 TotalPartnersUnder=3 HasReferred=0 ref=1 parent=1 mode=REFERRAL spill=0
+        L: Efe Spill [CHJT8WTUEK] id=4 TotalPartnersUnder=1 HasReferred=0 ref=1 parent=2 mode=REFERRAL spill=1
+            L: Ike Auto [9EJG45Z5Q9] id=8 TotalPartnersUnder=0 HasReferred=0 ref=- parent=4 mode=AUTO_ASSIGN spill=1
             R: (empty)
-        R: Femi Spill [SWYQ6C77U6] id=5 TotalPartnersUnder=0 HasReferred=0 ref=1 parent=2 mode=REFERRAL spill=1
-    R: Dayo Spill [RGXJEFCWZF] id=3 TotalPartnersUnder=2 HasReferred=0 ref=1 parent=1 mode=REFERRAL spill=0
-        L: Gbenga Spill [9PNPTX6TF4] id=6 TotalPartnersUnder=0 HasReferred=0 ref=1 parent=3 mode=REFERRAL spill=1
-        R: Halima Spill [Q2ME32TANJ] id=7 TotalPartnersUnder=0 HasReferred=0 ref=1 parent=3 mode=REFERRAL spill=1
+        R: Femi Spill [Q2YHDWB5PN] id=5 TotalPartnersUnder=0 HasReferred=0 ref=1 parent=2 mode=REFERRAL spill=1
+    R: Dayo Spill [MKA6BXP6WP] id=3 TotalPartnersUnder=2 HasReferred=0 ref=1 parent=1 mode=REFERRAL spill=0
+        L: Gbenga Spill [QM5AU6N5VQ] id=6 TotalPartnersUnder=0 HasReferred=0 ref=1 parent=3 mode=REFERRAL spill=1
+        R: Halima Spill [9KD4XNG6X3] id=7 TotalPartnersUnder=0 HasReferred=0 ref=1 parent=3 mode=REFERRAL spill=1
 
 referral_event rows with ReferrerBcId = root: 6
 audit_log (last 10 min): {"BC_CREATED":8,"PLACEMENT":8,"REFERRAL_ASSIGNED":7,"SPILLOVER":5}

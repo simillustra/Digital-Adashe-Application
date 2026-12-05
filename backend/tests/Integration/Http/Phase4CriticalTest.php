@@ -217,8 +217,23 @@ final class Phase4CriticalTest extends ApiTestCase
         // new BC: L1 / Bronze-3, CycleNumber + 1, HasReferred preserved, ACTIVE, credited from the fee
         $new = $this->row('SELECT * FROM board_contribution WHERE ReinsertedFromBcId = ?', [$root['bcId']]);
         $this->assertNotEmpty($new, 'New BC exists.');
-        $this->assertSame('L1', $new['CurrentLevel']);
-        $this->assertSame('Bronze-3', $new['BoardName']);
+        // Created at L1 / Bronze-3. In the shared test database (kept between runs) other trees' ancestors of this
+        // network also reach L9 during the run, and their reinsertion BCs are placed breadth-first under the same
+        // entry node — possibly BELOW this new BC, which then rightly advances (L2+). So: still L1 / Bronze-3 when
+        // nothing sits under it; otherwise every step since L1 is a LEVEL_ADVANCED row backed by partners under it.
+        $advances = self::$pdo->prepare("SELECT JSON_UNQUOTE(JSON_EXTRACT(NewValues, '$.Level')) FROM audit_log
+            WHERE Action = 'LEVEL_ADVANCED' AND EntityType = 'board_contribution' AND EntityId = ? ORDER BY Id");
+        $advances->execute([$new['Id']]);
+        $steps = $advances->fetchAll(\PDO::FETCH_COLUMN);
+        if ((int) $new['TotalPartnersUnder'] === 0) {
+            $this->assertSame('L1', $new['CurrentLevel']);
+            $this->assertSame('Bronze-3', $new['BoardName']);
+            $this->assertSame([], $steps);
+        } else {
+            $level = (int) substr($new['CurrentLevel'], 1);
+            $expected = $level > 1 ? array_map(fn(int $n) => "L$n", range(2, $level)) : [];
+            $this->assertSame($expected, $steps, 'Entered at L1; each later level came from partners placed under it.');
+        }
         $this->assertSame((int) $old['CycleNumber'] + 1, (int) $new['CycleNumber']);
         $this->assertSame($old['HasReferred'], $new['HasReferred']);
         $this->assertSame('ACTIVE', $new['Status']);

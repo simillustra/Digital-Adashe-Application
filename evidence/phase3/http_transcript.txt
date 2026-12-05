@@ -1,10 +1,10 @@
-# Phase 3 HTTP evidence — 2026-12-04T19:48Z — http://localhost:8093
+# Phase 3 HTTP evidence — 2026-12-05T07:01Z — http://127.0.0.1:8090
 
 > Setup: members are registered through the API; KYC is set to VERIFIED directly in the DB
 > (the admin KYC endpoint arrives in Phase 5). Access tokens are not printed.
 
 ## 1. KYC PENDING cannot create a Board Contribution — expect 403, got 403  [PASS]
-X-Request-Id: f0ceeee9-4e0f-47dd-b8e2-2bf918f5cceb
+X-Request-Id: e6f560aa-f2cf-4f71-8c2d-2c7fea68f8fe
 Response: {
     "error": {
         "code": "FORBIDDEN",
@@ -14,7 +14,7 @@ Response: {
 }
 
 ## 2. Missing Idempotency-Key — expect 422, got 422  [PASS]
-X-Request-Id: 014d0e30-4bec-4502-ab6f-af42903a1310
+X-Request-Id: f8b6f237-8949-4087-a467-6a27aa193abc
 Response: {
     "error": {
         "code": "VALIDATION_ERROR",
@@ -28,58 +28,58 @@ Response: {
 }
 
 ## 3. Create (BANK_TRANSFER, no referral) → auto-assigned (ROOT if it is the first BC) — expect 201, got 201  [PASS]
-X-Request-Id: a10b62a4-a37e-4251-bc75-12c04ef7a6c2
+X-Request-Id: 0aee47ff-3ad8-4670-a666-fa4826574171
 Response: {
     "data": {
-        "Uuid": "d465a951-9ad8-4996-9358-409697fdfb62",
-        "ReferralCode": "5D5WTBZQQY",
+        "Uuid": "8332701b-e8ea-4157-ba82-6cc97ac0edb6",
+        "ReferralCode": "9CFKQM4UPB",
         "CycleNumber": 1,
         "CurrentLevel": "L1",
         "BoardName": "Bronze-3",
         "Status": "ACTIVE",
         "ContributionStatus": "RECEIVED",
         "ContributionAmount": 5000,
-        "CreatedAt": "2026-12-04T19:48:29.385Z"
+        "CreatedAt": "2026-12-05T07:01:56.148Z"
     }
 }
 
 ## 4. Create with referral code (lower-case accepted) — expect 201, got 201  [PASS]
-X-Request-Id: 728a04d5-8653-4e93-994d-42aafc16ede1
+X-Request-Id: 9431cc11-6a08-466f-8cbd-93a28452f08f
 Response: {
     "data": {
-        "Uuid": "018c4e0a-cb5d-44b3-8122-073d3f6bfc29",
-        "ReferralCode": "DQNYDZ8V98",
+        "Uuid": "5ef0d1db-e187-4409-9993-575738588ace",
+        "ReferralCode": "E9BQU8MRPT",
         "CycleNumber": 1,
         "CurrentLevel": "L1",
         "BoardName": "Bronze-3",
         "Status": "ACTIVE",
         "ContributionStatus": "RECEIVED",
         "ContributionAmount": 5000,
-        "CreatedAt": "2026-12-04T19:48:30.460Z"
+        "CreatedAt": "2026-12-05T07:01:56.412Z"
     }
 }
 
 ## 5. Same Idempotency-Key + same body → replay (nothing new created) — expect 201, got 201  [PASS]
 Idempotent-Replayed: true
-X-Request-Id: a207b74e-72a8-46db-a45a-94fac1fb094f
+X-Request-Id: dc802ae3-b09a-4a71-a815-6048c72e7726
 Response: {
     "data": {
-        "Uuid": "018c4e0a-cb5d-44b3-8122-073d3f6bfc29",
-        "ReferralCode": "DQNYDZ8V98",
+        "Uuid": "5ef0d1db-e187-4409-9993-575738588ace",
+        "ReferralCode": "E9BQU8MRPT",
         "CycleNumber": 1,
         "CurrentLevel": "L1",
         "BoardName": "Bronze-3",
         "Status": "ACTIVE",
         "ContributionStatus": "RECEIVED",
         "ContributionAmount": 5000,
-        "CreatedAt": "2026-12-04T19:48:30.460Z"
+        "CreatedAt": "2026-12-05T07:01:56.412Z"
     }
 }
 
    Replay returned the same Uuid: yes [PASS]
 
 ## 6. Same Idempotency-Key + different body → 409 — expect 409, got 409  [PASS]
-X-Request-Id: aaa8e414-83c2-4e2a-9487-c3433d56c76d
+X-Request-Id: b65aca9f-6163-4b6c-8d73-485d11bbc8e1
 Response: {
     "error": {
         "code": "CONFLICT",
@@ -93,7 +93,7 @@ Response: {
 }
 
 ## 7. Own referral code → 422 — expect 422, got 422  [PASS]
-X-Request-Id: fc3ec22e-e205-47d4-8ee0-7375da43cffb
+X-Request-Id: 3bd57596-21a3-41d4-8c46-94302a23d2e9
 Response: {
     "error": {
         "code": "BUSINESS_RULE_VIOLATION",
@@ -107,7 +107,7 @@ Response: {
 }
 
 ## 7b. Unknown referral code → 400 VALIDATION_ERROR (no silent re-assignment) — expect 400, got 400  [PASS]
-X-Request-Id: 4b3712d9-a4e1-443f-8f6c-4175c1e6facc
+X-Request-Id: f2a80db9-d265-441b-95b7-a2141ef47bf3
 Response: {
     "error": {
         "code": "VALIDATION_ERROR",
@@ -121,11 +121,11 @@ Response: {
 }
 
 ## 8. Referrer's BC: HasReferred=true, LeftChild=Chi's BC — expect 200, got 200  [PASS]
-X-Request-Id: cfdd4bca-4bbc-4a6b-9270-73da77cd3958
+X-Request-Id: 056f5eb6-4da4-4af7-a64b-9a036205691e
 Response: {
     "data": {
-        "Uuid": "d465a951-9ad8-4996-9358-409697fdfb62",
-        "ReferralCode": "5D5WTBZQQY",
+        "Uuid": "8332701b-e8ea-4157-ba82-6cc97ac0edb6",
+        "ReferralCode": "9CFKQM4UPB",
         "CycleNumber": 1,
         "CurrentLevel": "L1",
         "BoardName": "Bronze-3",
@@ -136,11 +136,11 @@ Response: {
         "TotalPartnersUnder": 1,
         "Upline": null,
         "LeftChild": {
-            "Uuid": "018c4e0a-cb5d-44b3-8122-073d3f6bfc29",
-            "ReferralCode": "DQNYDZ8V98"
+            "Uuid": "5ef0d1db-e187-4409-9993-575738588ace",
+            "ReferralCode": "E9BQU8MRPT"
         },
         "RightChild": null,
-        "CreatedAt": "2026-12-04T19:48:29.385Z",
+        "CreatedAt": "2026-12-05T07:01:56.148Z",
         "ReinsertedFrom": null
     }
 }
@@ -148,15 +148,15 @@ Response: {
    HasReferred + LeftChild verified: yes [PASS]
 
 ## 9. Status endpoint (ContributionStatus + ReinsertionStatus) — expect 200, got 200  [PASS]
-X-Request-Id: e49aa6fb-1fa1-42fb-8b93-4f4853ccab2f
+X-Request-Id: ee40e3ca-84a6-4703-b63a-04b83501aebd
 Response: {
     "data": {
-        "BoardContributionUuid": "d465a951-9ad8-4996-9358-409697fdfb62",
+        "BoardContributionUuid": "8332701b-e8ea-4157-ba82-6cc97ac0edb6",
         "CycleNumber": 1,
         "CurrentLevel": "L1",
         "BoardName": "Bronze-3",
         "ContributionStatus": "RECEIVED",
-        "ContributionReceivedAt": "2026-12-04T19:48:29.385Z",
+        "ContributionReceivedAt": "2026-12-05T07:01:56.148Z",
         "Status": "ACTIVE",
         "ReinsertionStatus": "IN_PROGRESS",
         "ReinsertionFee": null,
@@ -166,7 +166,7 @@ Response: {
 }
 
 ## 10. Another member's BC → 404 — expect 404, got 404  [PASS]
-X-Request-Id: 72335ef8-7fb8-4c5e-a82c-f97246e7071e
+X-Request-Id: f1da5322-9687-4cb1-ac34-02ffa556376a
 Response: {
     "error": {
         "code": "NOT_FOUND",
@@ -178,12 +178,12 @@ Response: {
 ## 11. Five more referrals with Ada's code → all 201 (tree below)
 
 ## 12. My Board Contributions (list + meta) — expect 200, got 200  [PASS]
-X-Request-Id: 678200b3-e118-43e7-ab7f-fcbb4de01b48
+X-Request-Id: f2bcbe9e-eb48-4d69-ab4f-6d6e7d94e2d2
 Response: {
     "data": [
         {
-            "Uuid": "d465a951-9ad8-4996-9358-409697fdfb62",
-            "ReferralCode": "5D5WTBZQQY",
+            "Uuid": "8332701b-e8ea-4157-ba82-6cc97ac0edb6",
+            "ReferralCode": "9CFKQM4UPB",
             "CycleNumber": 1,
             "CurrentLevel": "L2",
             "BoardName": "Bronze-2",
@@ -191,7 +191,7 @@ Response: {
             "ContributionStatus": "RECEIVED",
             "HasReferred": true,
             "TotalPartnersUnder": 6,
-            "CreatedAt": "2026-12-04T19:48:29.385Z"
+            "CreatedAt": "2026-12-05T07:01:56.148Z"
         }
     ],
     "meta": {
@@ -203,18 +203,18 @@ Response: {
 }
 
 ## 13. Join WITHOUT a referral code → auto-assigned sponsor — expect 201, got 201  [PASS]
-X-Request-Id: b1a32073-ec17-41b9-84d4-1bbb5e7d9696
+X-Request-Id: 0f18d3c4-83fd-4a78-bdc9-edcd4f2f7c04
 Response: {
     "data": {
-        "Uuid": "062aa922-5adb-4798-9289-3387f68d1e42",
-        "ReferralCode": "Y9EE6TZ3C3",
+        "Uuid": "2b4023c8-44a2-4fae-9931-d20ba23cedc3",
+        "ReferralCode": "9EJG45Z5Q9",
         "CycleNumber": 1,
         "CurrentLevel": "L1",
         "BoardName": "Bronze-3",
         "Status": "ACTIVE",
         "ContributionStatus": "RECEIVED",
         "ContributionAmount": 5000,
-        "CreatedAt": "2026-12-04T19:48:42.412Z"
+        "CreatedAt": "2026-12-05T07:01:58.057Z"
     }
 }
 
